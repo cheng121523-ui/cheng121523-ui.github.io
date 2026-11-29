@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="中国象棋">
+<meta name="theme-color" content="#1a120c">
+<title>中国象棋</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;background:#1a120c;color:#f3e6d0;overflow-x:hidden;
+  font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Noto Serif CJK SC","Microsoft YaHei",sans-serif;
+  overflow:hidden;touch-action:manipulation;-webkit-text-size-adjust:100%;
+  user-select:none;-webkit-user-select:none}
+.app{height:100%;height:100dvh;max-width:480px;margin:0 auto;display:flex;flex-direction:column;
+  padding:calc(4px + env(safe-area-inset-top,0px)) 8px calc(6px + env(safe-area-inset-bottom,0px));}
+header{display:flex;align-items:center;justify-content:space-between;flex-shrink:0;min-height:32px;padding:0 2px}
+h1{font-size:18px;color:#e8c57a;letter-spacing:4px;font-weight:700}
+.iconbtn{background:transparent;border:0;color:#e8c57a;font-size:18px;padding:6px 8px;line-height:1;cursor:pointer}
+.status{flex-shrink:0;text-align:center;font-size:15px;min-height:24px;line-height:24px;color:#f3e6d0;font-weight:600}
+.status.check{color:#ff6b5a;font-weight:800}
+.status.over{color:#e8c57a}
+.modes,.opts,.controls{display:flex;gap:6px;flex-shrink:0;justify-content:center;flex-wrap:wrap}
+.modes{margin:2px 0 2px}
+.opts{margin:0 0 2px;min-height:0}
+button.tab,button.seg,button.act{
+  appearance:none;border:1px solid #8a5a32;background:#3a2416;color:#f3e6d0;
+  border-radius:10px;padding:6px 10px;font-size:14px;font-family:inherit;cursor:pointer;
+  min-height:34px;line-height:1.2}
+button.tab.on,button.seg.on{background:#8b1e1e;border-color:#c44;color:#fff}
+button.act{flex:1;min-width:0}
+button.act.primary{background:#6a2a16;border-color:#c47a3a;color:#ffe7c2}
+button.act.danger{background:#4a1515;border-color:#a33;color:#ffd0c8}
+button.tab:disabled,button.seg:disabled,button.act:disabled{opacity:.45}
+.flip-row{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;color:#d8c4a4;padding:2px 0}
+.flip-row input{width:16px;height:16px}
+.captured{flex-shrink:0;min-height:0;display:flex;align-items:center;justify-content:center;gap:2px;overflow:hidden}
+.captured:empty{display:none}
+.captured span{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;
+  font-size:12px;background:#e8d0a4;border:1px solid #8a5a32;font-weight:700;line-height:1}
+.captured span.r{color:#b01818}
+.captured span.b{color:#1a120c}
+.board-wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
+#board{display:block;touch-action:none;max-width:100%;max-height:100%}
+.moves{flex-shrink:0;max-height:52px;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  font-size:12px;line-height:1.5;color:#cbb896;padding:2px 4px;text-align:center}
+.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.banner{background:rgba(26,18,12,.86);color:#e8c57a;font-size:28px;font-weight:800;letter-spacing:4px;
+  padding:14px 22px;border-radius:14px;border:1px solid #e8c57a;text-align:center;line-height:1.4}
+.banner small{display:block;font-size:14px;letter-spacing:2px;color:#f3e6d0;font-weight:600;margin-top:4px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;
+  z-index:20;padding:20px}
+.modal.hidden{display:none}
+.dialog{background:#2a1a10;border:1px solid #8a5a32;border-radius:16px;padding:20px 18px;max-width:320px;width:100%;
+  color:#f3e6d0}
+.dialog p{font-size:16px;line-height:1.5;margin-bottom:16px;text-align:center}
+.dialog .row{display:flex;gap:8px}
+.think{color:#e8c57a}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <h1>中国象棋</h1>
+    <button class="iconbtn" id="btnSound" aria-label="声音" title="声音">音效关</button>
+  </header>
+  <div class="status" id="status">红方走棋</div>
+  <div class="modes">
+    <button class="tab on" data-mode="pvp" id="tabPvp">双人对战</button>
+    <button class="tab" data-mode="ai" id="tabAi">人机对战</button>
+  </div>
+  <div class="opts" id="optsAi" hidden>
+    <button class="seg" data-level="1">简单</button>
+    <button class="seg on" data-level="2">中等</button>
+    <button class="seg" data-level="3">困难</button>
+    <button class="seg on" data-side="1" id="sideRed">我执红</button>
+    <button class="seg" data-side="2" id="sideBlack">我执黑</button>
+  </div>
+  <div class="opts" id="optsPvp">
+    <label class="flip-row"><input type="checkbox" id="flipTurn">轮流翻转棋盘</label>
+  </div>
+  <div class="captured" id="capTop"></div>
+  <div class="board-wrap" id="boardWrap">
+    <canvas id="board"></canvas>
+    <div class="overlay" id="overlay" hidden><div class="banner" id="banner"></div></div>
+  </div>
+  <div class="captured" id="capBot"></div>
+  <div class="controls">
+    <button class="act primary" id="btnNew">开始新局</button>
+    <button class="act" id="btnUndo">悔棋</button>
+    <button class="act danger" id="btnResign">认输</button>
+  </div>
+  <div class="moves" id="moves"></div>
+</div>
+<div class="modal hidden" id="modal">
+  <div class="dialog">
+    <p id="modalText"></p>
+    <div class="row">
+      <button class="act" id="modalNo">取消</button>
+      <button class="act primary" id="modalYes">确定</button>
+    </div>
+  </div>
+</div>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+<script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
+</body>
+</html>
