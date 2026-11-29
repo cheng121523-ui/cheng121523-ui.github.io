@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="韩国日历">
+<meta name="theme-color" content="#000000">
+<title>韩国日历</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{height:100%;background:#000;color:#fff;font-family:-apple-system,"PingFang SC","Apple SD Gothic Neo","Helvetica Neue",Arial,sans-serif}
+.app{height:100%;display:flex;flex-direction:column;max-width:440px;margin:0 auto;padding:calc(10px + env(safe-area-inset-top)) 12px calc(10px + env(safe-area-inset-bottom))}
+.top{display:flex;align-items:center;justify-content:space-between;padding:4px 2px 10px}
+.title{font-size:28px;font-weight:600;letter-spacing:.5px;line-height:1.15}
+.title small{display:block;font-size:13px;color:#ffd60a;font-weight:500;letter-spacing:0;margin-top:2px}
+.ctl{display:flex;gap:8px;align-items:center}
+.ctl button{border:none;color:#ff9f0a;background:#1c1c1e;border-radius:999px;height:34px;min-width:34px;font-size:20px;cursor:pointer;padding:0 12px}
+.ctl button.today{font-size:15px;font-weight:500}
+.ctl button:active{filter:brightness(1.6)}
+.ctl button:disabled{color:#48484a}
+.wk{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:13px;color:#8e8e93;padding:4px 0 6px;border-bottom:1px solid #2c2c2e}
+.wk div:first-child{color:#ff6961}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:66px;touch-action:pan-y}
+.cell{position:relative;display:flex;flex-direction:column;align-items:center;padding-top:3px;border-bottom:1px solid #1c1c1e;cursor:pointer;overflow:hidden}
+.cell.empty{cursor:default}
+.cell .n{width:28px;height:28px;line-height:28px;text-align:center;border-radius:50%;font-size:17px}
+.cell .s{max-width:100%;padding:0 1px;font-size:9px;line-height:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.cell .s.t{color:#ffd60a;font-weight:600}
+.cell .s.h{color:#ff453a}
+.cell .s.l{color:#8e8e93}
+.cell .r{position:absolute;top:1px;right:1px;font-size:8px;line-height:10px;width:11px;text-align:center;border-radius:3px;background:#30d158;color:#000;font-weight:700}
+.cell.rest{background:rgba(48,209,88,.13)}
+.cell.hol{background:rgba(255,69,58,.14)}
+.cell.hol.rest{background:linear-gradient(135deg,rgba(255,69,58,.18) 50%,rgba(48,209,88,.15) 50%)}
+.cell.hol .n{color:#ff453a;font-weight:600}
+.cell.today .n{background:#0a84ff;color:#fff;font-weight:600}
+.cell.sel{box-shadow:inset 0 0 0 2px #fff;border-radius:8px}
+.detail{margin-top:8px;background:#1c1c1e;border-radius:14px;padding:10px 14px;min-height:78px}
+.detail .d1{font-size:17px;font-weight:600}
+.detail .d2{margin-top:5px;font-size:15px;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.tag{display:inline-block;font-size:13px;padding:2px 9px;border-radius:999px;font-weight:600}
+.tag.rest{background:#30d158;color:#000}
+.tag.work{background:#3a3a3c;color:#d1d1d6}
+.tag.hol{background:#ff453a;color:#fff}
+.tag.term{background:#ffd60a;color:#000}
+.detail .d3{margin-top:6px;font-size:14px;color:#e5e5ea;line-height:1.45}
+.detail .d3 b{color:#ffd60a;font-weight:600}
+.detail .d4{margin-top:4px;font-size:11.5px;color:#8e8e93;line-height:1.4}
+.ko{font-size:11px;color:#8e8e93;font-weight:400;margin-left:4px}
+.list{flex:1;overflow-y:auto;margin-top:10px;min-height:0;-webkit-overflow-scrolling:touch}
+.list h3{font-size:13px;color:#8e8e93;font-weight:500;margin-bottom:4px}
+.li{display:flex;align-items:baseline;line-height:1.35;font-size:15px;padding:5px 2px;border-bottom:1px solid #1c1c1e;cursor:pointer}
+.li .dt{width:112px;flex:none;white-space:nowrap;color:#ff453a;font-variant-numeric:tabular-nums}
+.li.none{color:#636366;cursor:default}
+.legend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;font-size:12px;color:#8e8e93;padding-top:8px;border-top:1px solid #2c2c2e;margin-top:6px}
+.legend span{display:flex;align-items:center;gap:5px}
+.sw{width:14px;height:14px;border-radius:4px;display:inline-block}
+.sw.h{background:rgba(255,69,58,.5);border:1px solid #ff453a}
+.sw.r{background:#30d158;font-size:9px;line-height:14px;text-align:center;color:#000;font-weight:700}
+.sw.t{background:#0a84ff;border-radius:50%}
+.sw.j{background:#ffd60a}
+</style>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <div class="title" id="title"></div>
+    <div class="ctl">
+      <button id="prev" aria-label="上个月">‹</button>
+      <button class="today" id="tdy">今天</button>
+      <button id="next" aria-label="下个月">›</button>
+    </div>
+  </div>
+  <div class="wk"><div>日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div></div>
+  <div class="grid" id="grid"></div>
+  <div class="detail" id="detail"></div>
+  <div class="list" id="list"></div>
+  <div class="legend">
+    <span><i class="sw h"></i>公共假日 공휴일</span>
+    <span><i class="sw r">休</i>我的休息日</span>
+    <span><i class="sw j"></i>二十四节气</span>
+    <span><i class="sw t"></i>今天</span>
+  </div>
+</div>
+
+<script id="core">
+// ===== 核心逻辑（无 DOM，供测试用）=====
+var CAL=(function(){
+  var ANCHOR_Y=2026,ANCHOR_M=11,ANCHOR_D=28; // 2026-11-28 周六：双休周
+  var MIN={y:2026,m:1},MAX={y:2028,m:12};
+  var WD=['日','一','二','三','四','五','六'];
+  function dn(y,m,d){return Math.floor(Date.UTC(y,m-1,d)/86400000);}
+  function dow(y,m,d){return new Date(Date.UTC(y,m-1,d)).getUTCDay();}
+  function pad(n){return (n<10?'0':'')+n;}
+  function key(y,m,d){return y+'-'+pad(m)+'-'+pad(d);}
+  function dim(y,m){return new Date(Date.UTC(y,m,0)).getUTCDate();}
+  // 我的休息日：周日永远休；周六隔周休（以 2026-11-28 为双休周起点，前后推算）
+  function isRest(y,m,d){
+    var w=dow(y,m,d);
+    if(w===0)return true;
+    if(w===6){var k=(dn(y,m,d)-dn(ANCHOR_Y,ANCHOR_M,ANCHOR_D))/7;return ((k%2)+2)%2===0;}
+    return false;
+  }
+  // 公共假日
+  var H={};
+  function add(ds,z,k,s){var a=ds.split('-');var kk=key(+a[0],+a[1],+a[2]);(H[kk]=H[kk]||[]).push({z:z,k:k,s:s||z});}
+  function sub(ds,z,k){add(ds,'替代假日（'+z+'）','대체공휴일('+k+')','替代假');}
+  // ---- 2026 ----
+  add('2026-01-01','元旦','신정');
+  add('2026-02-16','春节假期','설날 연휴','春节假期');add('2026-02-17','春节','설날');add('2026-02-18','春节假期','설날 연휴','春节假期');
+  add('2026-03-01','三一节','삼일절');sub('2026-03-02','三一节','삼일절');
+  add('2026-05-01','劳动节','노동절');
+  add('2026-05-05','儿童节','어린이날');
+  add('2026-05-24','佛诞日','부처님오신날');sub('2026-05-25','佛诞日','부처님오신날');
+  add('2026-06-03','地方选举日','전국동시지방선거','选举日');
+  add('2026-06-06','显忠日','현충일');
+  add('2026-07-17','制宪节','제헌절');
+  add('2026-08-15','光复节','광복절');sub('2026-08-17','光复节','광복절');
+  add('2026-09-24','中秋假期','추석 연휴','中秋假期');add('2026-09-25','中秋节','추석');add('2026-09-26','中秋假期','추석 연휴','中秋假期');
+  add('2026-10-03','开天节','개천절');sub('2026-10-05','开天节','개천절');
+  add('2026-10-09','韩文日','한글날');
+  add('2026-12-25','圣诞节','성탄절');
+  // ---- 2027 ----
+  add('2027-01-01','元旦','신정');
+  add('2027-02-06','春节假期','설날 연휴','春节假期');add('2027-02-07','春节','설날');add('2027-02-08','春节假期','설날 연휴','春节假期');sub('2027-02-09','春节','설날');
+  add('2027-03-01','三一节','삼일절');
+  add('2027-05-01','劳动节','노동절');sub('2027-05-03','劳动节','노동절');
+  add('2027-05-05','儿童节','어린이날');
+  add('2027-05-13','佛诞日','부처님오신날');
+  add('2027-06-06','显忠日','현충일');
+  add('2027-07-17','制宪节','제헌절');sub('2027-07-19','制宪节','제헌절');
+  add('2027-08-15','光复节','광복절');sub('2027-08-16','光复节','광복절');
+  add('2027-09-14','中秋假期','추석 연휴','中秋假期');add('2027-09-15','中秋节','추석');add('2027-09-16','中秋假期','추석 연휴','中秋假期');
+  add('2027-10-03','开天节','개천절');sub('2027-10-04','开天节','개천절');
+  add('2027-10-09','韩文日','한글날');sub('2027-10-11','韩文日','한글날');
+  add('2027-12-25','圣诞节','성탄절');sub('2027-12-27','圣诞节','성탄절');
+  // ---- 2028 ----
+  add('2028-01-01','元旦','신정');
+  add('2028-01-26','春节假期','설날 연휴','春节假期');add('2028-01-27','春节','설날');add('2028-01-28','春节假期','설날 연휴','春节假期');
+  add('2028-03-01','三一节','삼일절');
+  add('2028-04-12','国会议员选举日','국회의원선거','选举日');
+  add('2028-05-01','劳动节','노동절');
+  add('2028-05-02','佛诞日','부처님오신날');
+  add('2028-05-05','儿童节','어린이날');
+  add('2028-06-06','显忠日','현충일');
+  add('2028-07-17','制宪节','제헌절');
+  add('2028-08-15','光复节','광복절');
+  add('2028-10-02','中秋假期','추석 연휴','中秋假期');add('2028-10-03','中秋节','추석','中秋·开天');add('2028-10-03','开天节','개천절');add('2028-10-04','中秋假期','추석 연휴','中秋假期');
+  sub('2028-10-05','开天节','개천절');
+  add('2028-10-09','韩文日','한글날');
+  add('2028-12-25','圣诞节','성탄절');
+
+  // ===== 二十四节气（韩国天文研究院 KASI 数据，韩国标准时间 KST）=====
+  // 每年 24 项，顺序：小寒 大寒 立春 雨水 惊蛰 春分 清明 谷雨 立夏 小满 芒种 夏至 小暑 大暑 立秋 处暑 白露 秋分 寒露 霜降 立冬 小雪 大雪 冬至；每项 月,日,时,分
+  var TERM_NAMES=['小寒','大寒','立春','雨水','惊蛰','春分','清明','谷雨','立夏','小满','芒种','夏至','小暑','大暑','立秋','处暑','白露','秋分','寒露','霜降','立冬','小雪','大雪','冬至'];
+  var TERM_RAW={
+  2025:[1,5,11,33,1,20,5,0,2,3,23,10,2,18,19,7,3,5,17,7,3,20,18,1,4,4,21,49,4,20,4,56,5,5,14,57,5,21,3,55,6,5,18,57,6,21,11,42,7,7,5,5,7,22,22,29,8,7,14,52,8,23,5,34,9,7,17,52,9,23,3,19,10,8,9,41,10,23,12,51,11,7,13,4,11,22,10,36,12,7,6,5,12,22,0,3],
+  2026:[1,5,17,23,1,20,10,45,2,4,5,2,2,19,0,52,3,5,22,59,3,20,23,46,4,5,3,40,4,20,10,39,5,5,20,49,5,21,9,37,6,6,0,48,6,21,17,25,7,7,10,57,7,23,4,13,8,7,20,43,8,23,11,19,9,7,23,41,9,23,9,5,10,8,15,29,10,23,18,38,11,7,18,52,11,22,16,23,12,7,11,53,12,22,5,50],
+  2027:[1,5,23,10,1,20,16,30,2,4,10,46,2,19,6,33,3,6,4,40,3,21,5,25,4,5,9,17,4,20,16,18,5,6,2,25,5,21,15,18,6,6,6,26,6,21,23,11,7,7,16,37,7,23,10,5,8,8,2,27,8,23,17,14,9,8,5,28,9,23,15,2,10,8,21,17,10,24,0,33,11,8,0,39,11,22,22,16,12,7,17,38,12,22,11,42],
+  2028:[1,6,4,55,1,20,22,22,2,4,16,31,2,19,12,26,3,5,10,25,3,20,11,17,4,4,15,3,4,19,22,9,5,5,8,12,5,20,21,10,6,5,12,16,6,21,5,2,7,6,22,30,7,22,15,54,8,7,8,21,8,22,23,1,9,7,11,22,9,22,20,45,10,8,3,9,10,23,6,13,11,7,6,27,11,22,3,54,12,6,23,25,12,21,17,20]
+  };
+  var TERMS=[],TERM_DAY={};
+  function wm(y,m,d,h,mi){return Date.UTC(y,m-1,d,h||0,mi||0)/60000;} // 以 KST 墙上时间计的分钟数
+  Object.keys(TERM_RAW).forEach(function(yk){var a=TERM_RAW[yk],y=+yk;for(var i=0;i<24;i++){var m=a[i*4],d=a[i*4+1],h=a[i*4+2],mi=a[i*4+3];var t={y:y,m:m,d:d,h:h,mi:mi,i:i,name:TERM_NAMES[i],t:wm(y,m,d,h,mi),jie:i%2===0};TERMS.push(t);TERM_DAY[key(y,m,d)]=t;}});
+  TERMS.sort(function(a,b){return a.t-b.t;});
+  function term(y,m,d){return TERM_DAY[key(y,m,d)]||null;}
+  function timeStr(t){return pad(t.h)+':'+pad(t.mi);}
+  // ===== 农历（KASI 月历数据：每月初一的阳历日期，按 KST 午夜分日，闰月已含）=====
+  // [阳历年,月,日, 农历年, 农历月, 是否闰月]
+  var LUN_RAW=[[2025,12,20,2025,11,0],[2026,1,19,2025,12,0],[2026,2,17,2026,1,0],[2026,3,19,2026,2,0],[2026,4,17,2026,3,0],[2026,5,17,2026,4,0],[2026,6,15,2026,5,0],[2026,7,14,2026,6,0],[2026,8,13,2026,7,0],[2026,9,11,2026,8,0],[2026,10,11,2026,9,0],[2026,11,9,2026,10,0],[2026,12,9,2026,11,0],[2027,1,8,2026,12,0],[2027,2,7,2027,1,0],[2027,3,8,2027,2,0],[2027,4,7,2027,3,0],[2027,5,6,2027,4,0],[2027,6,5,2027,5,0],[2027,7,4,2027,6,0],[2027,8,2,2027,7,0],[2027,9,1,2027,8,0],[2027,9,30,2027,9,0],[2027,10,29,2027,10,0],[2027,11,28,2027,11,0],[2027,12,28,2027,12,0],[2028,1,27,2028,1,0],[2028,2,25,2028,2,0],[2028,3,26,2028,3,0],[2028,4,25,2028,4,0],[2028,5,24,2028,5,0],[2028,6,23,2028,5,1],[2028,7,22,2028,6,0],[2028,8,20,2028,7,0],[2028,9,19,2028,8,0],[2028,10,18,2028,9,0],[2028,11,16,2028,10,0],[2028,12,16,2028,11,0],[2029,1,15,2028,12,0]];
+  var LUN=LUN_RAW.map(function(r){return {n:dn(r[0],r[1],r[2]),ly:r[3],lm:r[4],leap:r[5]===1};});
+  var MN=['正','二','三','四','五','六','七','八','九','十','冬','腊'];
+  var DNAME=['初一','初二','初三','初四','初五','初六','初七','初八','初九','初十','十一','十二','十三','十四','十五','十六','十七','十八','十九','二十','廿一','廿二','廿三','廿四','廿五','廿六','廿七','廿八','廿九','三十'];
+  function lunar(y,m,d){
+    var n=dn(y,m,d),k=-1;
+    for(var i=0;i<LUN.length;i++){if(LUN[i].n<=n)k=i;else break;}
+    if(k<0||k>=LUN.length-1)return null;
+    var L=LUN[k],ld=n-L.n+1,len=LUN[k+1].n-L.n;
+    var mname=(L.leap?'闰':'')+MN[L.lm-1]+'月';
+    return {ly:L.ly,lm:L.lm,leap:L.leap,ld:ld,len:len,monthName:mname,dayName:DNAME[ld-1],text:ld===1?mname:DNAME[ld-1],full:mname+DNAME[ld-1]};
+  }
+  // ===== 天干地支 =====
+  var GAN='甲乙丙丁戊己庚辛壬癸',ZHI='子丑寅卯辰巳午未申酉戌亥',SX='鼠牛虎兔龙蛇马羊猴鸡狗猪';
+  function gz(i){i=((i%60)+60)%60;return GAN.charAt(i%10)+ZHI.charAt(i%12);}
+  function yearGZ(y){return gz(y-4);}      // 干支年（公历年尾数/12 推算）
+  function zodiac(y){return SX.charAt((((y-4)%12)+12)%12);}
+  function dayGZ(y,m,d){return gz(dn(y,m,d)+2440637);} // 儒略日法，0 点换日；2000-01-01=戊午
+  // 八字四柱：年柱按立春换、月柱按“节”换。取某分钟时刻的年柱/月柱
+  function baziAt(tm){
+    var last=null,lastLi=null;
+    for(var i=0;i<TERMS.length;i++){var t=TERMS[i];if(t.t>tm)break;if(t.jie)last=t;if(t.i===2)lastLi=t;}
+    if(!last||!lastLi)return null;
+    var by=lastLi.y;                       // 立春所在公历年即八字年
+    var k=((1+last.i/2)%12-2+12)%12;       // 以寅月为 0：立春→0 … 小寒→11
+    var stem=((((by-4)%10)*2+2)%10+k)%10;
+    var branch=(k+2)%12;
+    return {year:yearGZ(by),by:by,month:GAN.charAt(stem)+ZHI.charAt(branch)};
+  }
+  function pillars(y,m,d){
+    var end=baziAt(wm(y,m,d,23,59)),t=term(y,m,d),res={year:end.year,month:end.month,day:dayGZ(y,m,d),by:end.by,change:null};
+    if(t&&t.jie){var before=baziAt(t.t-1);res.change={term:t.name,time:timeStr(t),prevMonth:before.month,prevYear:before.year,yearChanged:before.year!==end.year};}
+    return res;
+  }
+  function hol(y,m,d){return H[key(y,m,d)]||null;}
+  function holShort(list){ // 单元格里的简称
+    if(!list)return '';
+    for(var i=0;i<list.length;i++){if(list[i].s.indexOf('·')>=0)return list[i].s;}
+    var seen=[],out=[];list.forEach(function(e){if(seen.indexOf(e.s)<0){seen.push(e.s);out.push(e.s);}});
+    return out.join('·');
+  }
+  function inRange(y,m){return (y*12+m)>=(MIN.y*12+MIN.m)&&(y*12+m)<=(MAX.y*12+MAX.m);}
+  return {term:term,timeStr:timeStr,lunar:lunar,yearGZ:yearGZ,zodiac:zodiac,dayGZ:dayGZ,pillars:pillars,baziAt:baziAt,TERMS:TERMS,wm:wm,isRest:isRest,hol:hol,holShort:holShort,dow:dow,dim:dim,key:key,pad:pad,WD:WD,MIN:MIN,MAX:MAX,inRange:inRange,H:H};
+})();
+</script>
+
+<script id="ui">
+(function(){
+var C=CAL;
+function todayKR(){
+  try{var s=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());var a=s.split('-');return {y:+a[0],m:+a[1],d:+a[2]};}
+  catch(e){var n=new Date();return {y:n.getFullYear(),m:n.getMonth()+1,d:n.getDate()};}
+}
+var T=todayKR();
+var cur={y:T.y,m:T.m},sel={y:T.y,m:T.m,d:T.d};
+var mh=(location.hash||'').match(/^#(\d{4})-(\d{1,2})(?:-(\d{1,2}))?$/); // 调试用：#2026-11
+if(mh&&C.inRange(+mh[1],+mh[2])){cur={y:+mh[1],m:+mh[2]};sel={y:cur.y,m:cur.m,d:mh[3]?+mh[3]:(cur.y===T.y&&cur.m===T.m?T.d:1)};}
+if(!C.inRange(cur.y,cur.m)){cur=cur.y*12+cur.m<C.MIN.y*12+C.MIN.m?{y:C.MIN.y,m:C.MIN.m}:{y:C.MAX.y,m:C.MAX.m};sel={y:cur.y,m:cur.m,d:1};}
+var G=document.getElementById('grid'),TT=document.getElementById('title'),DT=document.getElementById('detail'),LS=document.getElementById('list');
+var PV=document.getElementById('prev'),NX=document.getElementById('next');
+function isToday(y,m,d){return y===T.y&&m===T.m&&d===T.d;}
+function esc(s){return String(s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
+function render(){
+  var ls=C.lunar(sel.y,sel.m,sel.d);
+  TT.innerHTML=cur.y+'年'+cur.m+'月'+(ls?'<small>'+C.yearGZ(ls.ly)+'年 · '+C.zodiac(ls.ly)+'年（农历）</small>':'');
+  var first=C.dow(cur.y,cur.m,1),n=C.dim(cur.y,cur.m),h='';
+  for(var i=0;i<first;i++)h+='<div class="cell empty"></div>';
+  for(var d=1;d<=n;d++){
+    var hl=C.hol(cur.y,cur.m,d),rs=C.isRest(cur.y,cur.m,d);
+    var cls='cell'+(hl?' hol':'')+(rs?' rest':'')+(isToday(cur.y,cur.m,d)?' today':'')+(sel.y===cur.y&&sel.m===cur.m&&sel.d===d?' sel':'');
+    var tm=C.term(cur.y,cur.m,d),lu=C.lunar(cur.y,cur.m,d),ln=[];
+    if(tm)ln.push('<div class="s t">'+tm.name+'</div>');
+    if(hl)ln.push('<div class="s h">'+esc(C.holShort(hl))+'</div>');
+    if(lu)ln.push('<div class="s l">'+lu.text+'</div>');
+    h+='<div class="'+cls+'" data-d="'+d+'">'+(rs?'<i class="r">休</i>':'')+'<div class="n">'+d+'</div>'+ln.slice(0,2).join('')+'</div>';
+  }
+  var tail=(7-(first+n)%7)%7;for(i=0;i<tail;i++)h+='<div class="cell empty"></div>';
+  G.innerHTML=h;
+  PV.disabled=!C.inRange(cur.y,cur.m-1<1?cur.y-1:cur.y,cur.m-1<1?12:cur.m-1)&&!C.inRange(cur.m===1?cur.y-1:cur.y,cur.m===1?12:cur.m-1);
+  var py=cur.m===1?cur.y-1:cur.y,pm=cur.m===1?12:cur.m-1,ny=cur.m===12?cur.y+1:cur.y,nm=cur.m===12?1:cur.m+1;
+  PV.disabled=!C.inRange(py,pm);NX.disabled=!C.inRange(ny,nm);
+  renderDetail();renderList(n);
+}
+function renderDetail(){
+  var y=sel.y,m=sel.m,d=sel.d,hl=C.hol(y,m,d),rs=C.isRest(y,m,d),w=C.dow(y,m,d),tm=C.term(y,m,d),lu=C.lunar(y,m,d),pl=C.pillars(y,m,d);
+  var s='<div class="d1">'+y+'年'+m+'月'+d+'日　星期'+C.WD[w]+(isToday(y,m,d)?'　· 今天':'')+'</div><div class="d2">';
+  if(tm)s+='<span class="tag term">'+tm.name+' '+C.timeStr(tm)+'</span>';
+  if(hl){hl.forEach(function(e){s+='<span class="tag hol">'+esc(e.z)+'</span><span class="ko" style="margin-left:-2px">'+esc(e.k)+'</span>';});}
+  s+='<span class="tag '+(rs?'rest':'work')+'">'+(rs?'休息日':'上班日')+'</span></div>';
+  var note='';
+  if(w===0)note='周日固定休息';
+  else if(w===6)note=rs?'双休周的周六，休息':'单休周的周六，上班';
+  else if(hl)note='你的排班：上班日（法定假日是否放假以单位为准）';
+  if(hl&&w===6&&!rs)note='你的排班：单休周的周六，上班（法定假日是否放假以单位为准）';
+  var s2='';
+  if(note)s2+='<div class="d4" style="margin-top:6px">'+note+'</div>';
+  var l3='<b>农历</b> '+C.yearGZ(lu.ly)+'年（'+C.zodiac(lu.ly)+'年）'+lu.full+(lu.len===30?'':'');
+  var l4='<b>四柱</b> '+pl.year+'年 '+pl.month+'月 '+pl.day+'日';
+  var n4='年柱以立春换年、月柱以节气“节”换月、日柱0点换日；农历年以春节换年（'+C.yearGZ(lu.ly)+'年）。';
+  if(pl.year!==C.yearGZ(lu.ly))n4=(pl.by>lu.ly?'农历仍是'+C.yearGZ(lu.ly)+'年（要到春节才换），但四柱的年柱已按立春换成'+pl.year+'年。':'农历已是'+C.yearGZ(lu.ly)+'年（春节已换），但四柱的年柱要到立春才换，仍是'+pl.year+'年。');
+  if(pl.change){n4='今日'+pl.change.time+'交'+pl.change.term+'：此前为'+pl.change.prevMonth+'月'+(pl.change.yearChanged?'、'+pl.change.prevYear+'年':'')+'，此后按上面的四柱。'+(pl.year!==C.yearGZ(lu.ly)?'（农历年为'+C.yearGZ(lu.ly)+'年）':'');}
+  DT.innerHTML=s+'<div class="d3">'+l3+'<br>'+l4+'</div><div class="d4">'+n4+'</div>'+s2;
+}
+function renderList(n){
+  var h='<h3>'+cur.y+'年'+cur.m+'月 公共假日</h3>',c=0;
+  for(var d=1;d<=n;d++){var hl=C.hol(cur.y,cur.m,d);if(!hl)continue;c++;
+    hl.forEach(function(e){h+='<div class="li" data-d="'+d+'"><span class="dt">'+cur.m+'月'+d+'日 周'+C.WD[C.dow(cur.y,cur.m,d)]+'</span><span>'+esc(e.z)+'<span class="ko">'+esc(e.k)+'</span></span></div>';});}
+  if(!c)h+='<div class="li none">本月没有公共假日</div>';
+  LS.innerHTML=h;
+}
+function go(dm,keepSel){
+  var t=cur.y*12+(cur.m-1)+dm,y=Math.floor(t/12),m=t%12+1;
+  if(!C.inRange(y,m))return;
+  cur={y:y,m:m};
+  sel=(y===T.y&&m===T.m)?{y:y,m:m,d:T.d}:{y:y,m:m,d:1};
+  render();
+}
+PV.onclick=function(){go(-1);};NX.onclick=function(){go(1);};
+document.getElementById('tdy').onclick=function(){cur={y:T.y,m:T.m};sel={y:T.y,m:T.m,d:T.d};if(!C.inRange(cur.y,cur.m)){cur=T.y*12+T.m<C.MIN.y*12+C.MIN.m?{y:C.MIN.y,m:C.MIN.m}:{y:C.MAX.y,m:C.MAX.m};sel={y:cur.y,m:cur.m,d:1};}render();};
+function pick(d){sel={y:cur.y,m:cur.m,d:d};render();}
+G.addEventListener('click',function(e){var c=e.target.closest('.cell');if(c&&c.dataset.d)pick(+c.dataset.d);});
+LS.addEventListener('click',function(e){var c=e.target.closest('.li');if(c&&c.dataset.d)pick(+c.dataset.d);});
+// 左右滑动换月
+var sx=null,sy=null;
+document.addEventListener('touchstart',function(e){if(e.touches.length===1){sx=e.touches[0].clientX;sy=e.touches[0].clientY;}},{passive:true});
+document.addEventListener('touchend',function(e){if(sx===null)return;var t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;sx=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5)go(dx<0?1:-1);},{passive:true});
+document.addEventListener('keydown',function(e){if(e.key==='ArrowLeft')go(-1);else if(e.key==='ArrowRight')go(1);});
+
+window.__cal={go:go,pick:pick,get:function(){return {cur:cur,sel:sel};}};
+render();
+})();
+</script>
+<script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
+</body>
+</html>

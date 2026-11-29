@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="计算器">
+<meta name="theme-color" content="#000000">
+<title>计算器</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{height:100%;background:#000;color:#fff;font-family:-apple-system,"PingFang SC","Helvetica Neue",Arial,sans-serif}
+.app{position:relative;height:100%;display:flex;flex-direction:column;justify-content:flex-end;max-width:440px;margin:0 auto;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+.expr{text-align:right;color:#8e8e93;font-size:22px;min-height:30px;padding:0 10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;direction:rtl}
+.display{text-align:right;font-size:80px;font-weight:300;padding:0 10px 12px;overflow:hidden;white-space:nowrap;line-height:1.1}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+button{border:none;font-family:inherit;color:#fff;cursor:pointer;transition:filter .1s}
+button:active{filter:brightness(1.6)}
+.keys button{border-radius:999px;aspect-ratio:1/1;font-size:34px;background:#333}
+.keys .fn{background:#a5a5a5;color:#000;font-size:30px}
+.keys .op{background:#ff9f0a;font-size:40px}
+.keys .op.on{background:#fff;color:#ff9f0a}
+.keys .zero{grid-column:span 2;aspect-ratio:auto;text-align:left;padding-left:32px}
+#hbtn{position:absolute;left:16px;top:calc(12px + env(safe-area-inset-top));width:44px;height:44px;border-radius:50%;background:#1c1c1e;display:flex;align-items:center;justify-content:center;padding:0}
+#hbtn svg{width:24px;height:24px;stroke:#ff9f0a;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#hpanel{position:fixed;left:0;right:0;top:0;bottom:0;z-index:10;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center}
+#hpanel.open{display:flex}
+.sheet{width:100%;max-width:440px;height:86%;background:#1c1c1e;border-radius:18px 18px 0 0;display:flex;flex-direction:column;overflow:hidden;animation:up .22s ease-out both}
+@keyframes up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.shead{flex:none;display:flex;align-items:center;justify-content:space-between;padding:16px 16px 12px;border-bottom:1px solid #38383a}
+.shead .tt{font-size:18px;font-weight:600}
+.tbtn{background:none;font-size:17px;color:#ff9f0a;padding:6px 4px;min-width:64px}
+.tbtn.clr{color:#ff453a;text-align:left}
+.tbtn.cls{text-align:right;font-weight:600}
+.tbtn[disabled]{opacity:.35;pointer-events:none}
+#hlist{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 16px calc(12px + env(safe-area-inset-bottom))}
+.hitem{display:block;width:100%;text-align:right;background:none;border-bottom:1px solid #2c2c2e;padding:12px 4px;border-radius:0}
+.hitem:active{background:#2c2c2e;filter:none}
+.ht{display:block;font-size:12px;color:#8e8e93;margin-bottom:4px}
+.hx{display:block;font-size:20px;color:#aeaeb2;word-break:break-all}
+.hx b{color:#fff;font-weight:600}
+.hempty{text-align:center;color:#8e8e93;font-size:16px;padding-top:80px}
+</style>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+</head>
+<body>
+<div class="app">
+  <button id="hbtn" aria-label="历史记录"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
+  <div class="expr" id="expr"></div>
+  <div class="display" id="disp">0</div>
+  <div class="keys">
+    <button class="fn" data-k="C" id="clr">AC</button>
+    <button class="fn" data-k="back">⌫</button>
+    <button class="fn" data-k="%">%</button>
+    <button class="op" data-k="/">÷</button>
+    <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+    <button class="op" data-k="*">×</button>
+    <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+    <button class="op" data-k="-">−</button>
+    <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+    <button class="op" data-k="+">+</button>
+    <button class="zero" data-k="0">0</button>
+    <button data-k=".">.</button>
+    <button class="op" data-k="=">=</button>
+  </div>
+</div>
+<div id="hpanel"><div class="sheet" role="dialog" aria-label="历史记录">
+  <div class="shead"><button class="tbtn clr" id="hclr">清空记录</button><span class="tt">历史记录</span><button class="tbtn cls" id="hcls">关闭</button></div>
+  <div id="hlist"></div>
+</div></div>
+<script>
+var cur='0',prev=null,op=null,fresh=true,hist='';
+var hist2=[],HK='calc_history_v1',HMAX=200;
+var sym={'+':'+','-':'−','*':'×','/':'÷'};
+var HP=document.getElementById('hpanel'),HL=document.getElementById('hlist'),HC=document.getElementById('hclr');
+var D=document.getElementById('disp'),E=document.getElementById('expr'),C=document.getElementById('clr');
+function fmt(s){if(s==='错误')return s;if(s.indexOf('e')>=0)return s;var neg=s[0]==='-';if(neg)s=s.slice(1);var p=s.split('.');p[0]=p[0].replace(/\B(?=(\d{3})+(?!\d))/g,',');return (neg?'-':'')+p.join('.');}
+function clean(n){if(!isFinite(n))return '错误';var r=parseFloat(n.toPrecision(10));var a=Math.abs(r);if(a!==0&&(a>=1e12||a<1e-9))return r.toExponential(5).replace(/\.?0+e/,'e');return String(r);}
+function calc(a,b,o){a=parseFloat(a);b=parseFloat(b);switch(o){case '+':return a+b;case '-':return a-b;case '*':return a*b;case '/':return b===0?NaN:a/b;}return b;}
+function render(){var t=fmt(cur);D.textContent=t;var len=t.length;D.style.fontSize=(len>9?Math.max(36,80-(len-9)*7):80)+'px';E.textContent=hist;C.textContent=(cur!=='0'&&!fresh)?'C':'AC';
+document.querySelectorAll('.op').forEach(function(b){b.classList.toggle('on',fresh&&op&&b.dataset.k===op&&cur!=='错误');});}
+function press(k){
+ if(cur==='错误'&&k!=='C'){cur='0';prev=null;op=null;fresh=true;hist='';}
+ if(/^[0-9]$/.test(k)){if(fresh){cur=k;fresh=false;}else if(cur.replace(/[-.]/g,'').length<12){cur=cur==='0'?k:cur+k;}}
+ else if(k==='.'){if(fresh){cur='0.';fresh=false;}else if(cur.indexOf('.')<0)cur+='.';}
+ else if(k==='C'){if(C.textContent==='C'){cur='0';fresh=true;}else{cur='0';prev=null;op=null;fresh=true;hist='';}}
+ else if(k==='back'){if(!fresh){cur=cur.length>1?cur.slice(0,-1):'0';if(cur==='-')cur='0';}}
+ else if(k==='%'){cur=clean(parseFloat(cur)/100);}
+ else if('+-*/'.indexOf(k)>=0){if(op&&!fresh){cur=clean(calc(prev,cur,op));}prev=cur;op=k;fresh=true;hist=fmt(prev)+' '+sym[k];}
+ else if(k==='='){if(op){var b=fresh?prev:cur;hist=fmt(prev)+' '+sym[op]+' '+fmt(b)+' =';var ex=fmt(prev)+' '+sym[op]+' '+fmt(b);cur=clean(calc(prev,b,op));prev=null;op=null;fresh=true;addHist(ex,cur);}}
+ render();
+}
+document.querySelectorAll('.keys button').forEach(function(b){b.addEventListener('click',function(){press(b.dataset.k);});});
+document.addEventListener('keydown',function(e){var k=e.key;if(HP.classList.contains('open')){if(k==='Escape')closeHist();return;}if(k==='Enter')k='=';if(k==='Backspace')k='back';if(k==='Escape')k='C';if(/^[0-9.+\-*\/%=]$/.test(k)||k==='back'||k==='C')press(k);});
+function loadHist(){try{var v=JSON.parse(localStorage.getItem(HK)||'[]');if(Array.isArray(v))hist2=v.filter(function(x){return x&&typeof x.e==='string'&&typeof x.r==='string';}).slice(0,HMAX);}catch(e){hist2=[];}}
+function saveHist(){try{localStorage.setItem(HK,JSON.stringify(hist2));}catch(e){}}
+function addHist(ex,r){if(r==='错误')return;hist2.unshift({e:ex,r:r,t:Date.now()});if(hist2.length>HMAX)hist2.length=HMAX;saveHist();}
+function p2(n){return n<10?'0'+n:''+n;}
+function fmtTime(t){var d=new Date(t),n=new Date(),hm=p2(d.getHours())+':'+p2(d.getMinutes());if(d.toDateString()===n.toDateString())return '今天 '+hm;var y=new Date(n.getTime()-864e5);if(d.toDateString()===y.toDateString())return '昨天 '+hm;return (d.getFullYear()!==n.getFullYear()?d.getFullYear()+'年':'')+(d.getMonth()+1)+'月'+d.getDate()+'日 '+hm;}
+function recall(i){var h=hist2[i];if(!h)return;cur=h.r;prev=null;op=null;fresh=true;hist=h.e+' = '+fmt(h.r);render();closeHist();}
+function renderHist(){HL.textContent='';HC.disabled=!hist2.length;
+ if(!hist2.length){var m=document.createElement('div');m.className='hempty';m.textContent='暂无记录';HL.appendChild(m);return;}
+ hist2.forEach(function(h,i){var b=document.createElement('button');b.className='hitem';
+  var t=document.createElement('span');t.className='ht';t.textContent=fmtTime(h.t);
+  var x=document.createElement('span');x.className='hx';x.appendChild(document.createTextNode(h.e+' = '));var bb=document.createElement('b');bb.textContent=fmt(h.r);x.appendChild(bb);
+  b.appendChild(t);b.appendChild(x);b.addEventListener('click',function(){recall(i);});HL.appendChild(b);});}
+function openHist(){renderHist();HP.classList.add('open');HL.scrollTop=0;}
+function closeHist(){HP.classList.remove('open');}
+function clearHist(){if(!hist2.length)return;var ok=true;try{ok=confirm('确定清空所有历史记录吗？');}catch(e){}if(!ok)return;hist2=[];saveHist();renderHist();}
+document.getElementById('hbtn').addEventListener('click',openHist);
+document.getElementById('hcls').addEventListener('click',closeHist);
+HC.addEventListener('click',clearHist);
+HP.addEventListener('click',function(e){if(e.target===HP)closeHist();});
+loadHist();
+if(typeof location!=='undefined'&&location.hash==='#shot-history'){var n0=Date.now();hist2=[{e:'12 + 7',r:'19',t:n0-6e4},{e:'1,250 × 8',r:'10000',t:n0-36e5},{e:'1 ÷ 3',r:'0.3333333333',t:n0-864e5},{e:'99 − 0.5',r:'98.5',t:n0-2*864e5},{e:'45 × 12',r:'540',t:n0-9*864e5}];openHist();}
+window.__press=press;window.__hist=function(){return hist2;};window.__recall=recall;window.__clearHist=clearHist;window.__reload=loadHist;window.__get=function(){return cur;};
+render();
+</script>
+<script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
+</body>
+</html>
