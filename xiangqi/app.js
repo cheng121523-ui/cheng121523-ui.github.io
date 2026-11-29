@@ -305,7 +305,9 @@
       overlay.hidden = false;
     } else if (st.check) {
       status.className = 'status check';
-      status.textContent = (state.pos.side === X.RED ? '红方' : '黑方') + ' 将军！';
+      var giver = state.pos.side === X.RED ? '黑方' : '红方';
+      var mover = state.pos.side === X.RED ? '红方' : '黑方';
+      status.textContent = giver + '将军！' + mover + '走棋';
     } else {
       status.textContent = (state.pos.side === X.RED ? '红方' : '黑方') + '走棋';
     }
