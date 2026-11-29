@@ -1,0 +1,157 @@
+diff --git a/src/main.cpp b/src/main.cpp
+index a23320ec..95152cdd 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -36,6 +36,11 @@ __attribute__((used))  // keep main alive
+ #endif
+ 
+ int main(int argc, char* argv[]) {
++#ifdef __EMSCRIPTEN__
++    (void) argc;
++    (void) argv;
++    return 0;
++#endif
+     std::cout << engine_info() << std::endl;
+ 
+     auto cli = CommandLine(argc, argv);
+@@ -48,6 +53,24 @@ int main(int argc, char* argv[]) {
+     return 0;
+ }
+ 
++#ifdef __EMSCRIPTEN__
++#include <emscripten/emscripten.h>
++namespace { std::unique_ptr<UCIEngine> wasmUci; }
++extern "C" {
++EMSCRIPTEN_KEEPALIVE void pikafish_initialize() {
++    if (wasmUci) return;
++    std::cout << engine_info() << std::endl;
++    static char  program[] = "/pikafish";
++    static char* argv[]    = {program, nullptr};
++    wasmUci = std::make_unique<UCIEngine>(CommandLine(1, argv));
++    Tune::init(wasmUci->engine_options());
++}
++EMSCRIPTEN_KEEPALIVE void pikafish_command(const char* command) {
++    if (wasmUci && command) wasmUci->execute(command);
++}
++}
++#endif
++
+ #ifdef UNIVERSAL_BINARY
+ }  // namespace Stockfish
+ 
+diff --git a/src/thread.cpp b/src/thread.cpp
+index 2acff09d..f1ca8d52 100644
+--- a/src/thread.cpp
++++ b/src/thread.cpp
+@@ -54,14 +54,21 @@ Thread::Thread(Search::SharedState&                   sharedState,
+     idx(n),
+     idxInNuma(numaN),
+     totalNuma(totalNumaCount),
++#ifndef PIKAFISH_SINGLE_THREAD
+     stdThread(
+       create_native_thread(NativeThreadOptions{}.setLargeStack(true), &Thread::idle_loop, this)) {
++#else
++    stdThread() {
++    searching = false;
++#endif
+ 
++#ifndef PIKAFISH_SINGLE_THREAD
+     if (!stdThread.joinable())
+     {
+         std::cerr << "Failed to create search thread\n";
+         std::exit(EXIT_FAILURE);
+     }
++#endif
+ 
+     wait_for_search_finished();
+ 
+@@ -84,9 +91,11 @@ Thread::~Thread() {
+ 
+     assert(!searching);
+ 
++#ifndef PIKAFISH_SINGLE_THREAD
+     exit = true;
+     start_searching();
+     stdThread.join();
++#endif
+ }
+ 
+ // Wakes up the thread that will start the search
+@@ -103,6 +112,9 @@ void Thread::clear_worker() {
+ 
+ // Blocks on the condition variable until the thread has finished searching
+ void Thread::wait_for_search_finished() {
++#ifdef PIKAFISH_SINGLE_THREAD
++    return;
++#endif
+ 
+     std::unique_lock<std::mutex> lk(mutex);
+     cv.wait(lk, [&] { return !searching; });
+@@ -110,6 +122,13 @@ void Thread::wait_for_search_finished() {
+ 
+ // Launching a function in the thread
+ void Thread::run_custom_job(std::function<void()> f) {
++#ifdef PIKAFISH_SINGLE_THREAD
++    // Single-threaded browser build: run the job synchronously on the caller.
++    searching = true;
++    if (f) f();
++    searching = false;
++    return;
++#endif
+     {
+         std::unique_lock<std::mutex> lk(mutex);
+         cv.wait(lk, [&] { return !searching; });
+diff --git a/src/uci.cpp b/src/uci.cpp
+index 91155c00..b3cef493 100644
+--- a/src/uci.cpp
++++ b/src/uci.cpp
+@@ -90,17 +90,26 @@ void UCIEngine::init_search_update_listeners() {
+ 
+ void UCIEngine::loop() {
+     set_console_utf8();
+-    std::string token, cmd;
++    std::string cmd;
+ 
+     for (int i = 1; i < cli.argc; ++i)
+         cmd += std::string(cli.argv[i]) + " ";
+ 
++    bool running = true;
+     do
+     {
+         if (cli.argc == 1
+             && !getline(std::cin, cmd))  // Wait for an input or an end-of-file (EOF) indication
+             cmd = "quit";
+ 
++        running = execute(cmd);
++    } while (running && cli.argc <= 1);
++}
++
++bool UCIEngine::execute(const std::string& cmd) {
++    std::string token;
++    {
++
+         currentCmd = cmd;
+         std::istringstream is(cmd);
+ 
+@@ -180,7 +189,8 @@ void UCIEngine::loop() {
+             sync_cout << "Unknown command: '" << cmd << "'. Type help for more information."
+                       << sync_endl;
+ 
+-    } while (token != "quit" && cli.argc <= 1);  // The command-line arguments are one-shot
++    }
++    return token != "quit";
+ }
+ 
+ Search::LimitsType UCIEngine::parse_limits(std::istream& is) {
+diff --git a/src/uci.h b/src/uci.h
+index bef8a6aa..7203750a 100644
+--- a/src/uci.h
++++ b/src/uci.h
+@@ -43,6 +43,7 @@ class UCIEngine {
+     UCIEngine(CommandLine cli);
+ 
+     void loop();
++    bool execute(const std::string& cmd);
+ 
+     static int         to_cp(Value v, const Position& pos);
+     static std::string format_score(const Score& s);

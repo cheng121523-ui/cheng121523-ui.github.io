@@ -721,14 +721,17 @@ function search(pos, depth, alpha, beta, deadline) {
 var LEVELS = {
   1: { name: '简单', depth: 1, time: 200, jitter: 90, q: false },
   2: { name: '中等', depth: 2, time: 500, jitter: 18, q: true },
-  3: { name: '困难', depth: 4, time: 1600, jitter: 0, q: true }
+  3: { name: '困难', depth: 4, time: 1600, jitter: 0, q: true },
+  // v3: the browser uses Pikafish for 中等/困难; these are for the built-in JS engine
+  easy: { name: '简单', depth: 3, time: 1200, jitter: 25, q: true, full: true },
+  fallback: { name: '离线', depth: 6, time: 2500, jitter: 0, q: true }
 };
 
-function searchRoot(pos, maxDepth, deadline) {
+function searchRoot(pos, maxDepth, deadline, fullWindow) {
   var moves = pos.legalMoves();
   if (!moves.length) return { move: 0, score: pos.inCheck() ? -MATE : -MATE + 80, moves: [] };
   var bestMove = moves[0], bestScore = -MATE * 2;
-  var scored = [];
+  var scored = [], lastScored = [];
   killers = [0, 0];
   for (var d = 1; d <= maxDepth; d++) {
     var iterBest = bestMove, iterScore = -MATE * 2;
@@ -738,14 +741,16 @@ function searchRoot(pos, maxDepth, deadline) {
     for (var i = 0; i < list.length; i++) {
       var m = list[i].m;
       pos.make(m);
-      var sc = -search(pos, d - 1, -beta, -alpha, deadline);
+      // fullWindow: exact score for every root move (needed when picking randomly among near-best moves)
+      var sc = -search(pos, d - 1, -beta, fullWindow ? MATE * 2 : -alpha, deadline);
       pos.unmake();
       if (timedOut && d > 1) break;
       scored.push({ m: m, s: sc });
       if (sc > iterScore) { iterScore = sc; iterBest = m; }
       if (sc > alpha) alpha = sc;
     }
-    if (timedOut && d > 1) break;
+    if (timedOut && d > 1) { if (fullWindow) scored = lastScored; break; }
+    lastScored = scored;
     bestMove = iterBest;
     bestScore = iterScore;
     if (Math.abs(bestScore) > MATE - 500) break;
@@ -763,7 +768,7 @@ function chooseMove(pos, level) {
   var start = Date.now();
   var deadline = start + cfg.time;
   var maxD = cfg.depth;
-  var res = searchRoot(pos, maxD, deadline);
+  var res = searchRoot(pos, maxD, deadline, !!cfg.full);
   var elapsed = Date.now() - start;
   if (cfg.jitter && res.moves && res.moves.length) {
     var top = res.moves[0].s;

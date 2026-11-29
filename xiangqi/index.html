@@ -7,68 +7,90 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="中国象棋">
-<meta name="theme-color" content="#1a120c">
+<meta name="theme-color" content="#140b06">
 <title>中国象棋</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="modulepreload" href="vendor/three.module.min.js">
 <style>
+@font-face{font-family:"XQKai";src:url(fonts/xq.woff) format("woff");font-display:swap}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
-html,body{height:100%;background:#1a120c;color:#f3e6d0;overflow-x:hidden;
-  font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Noto Serif CJK SC","Microsoft YaHei",sans-serif;
-  overflow:hidden;touch-action:manipulation;-webkit-text-size-adjust:100%;
-  user-select:none;-webkit-user-select:none}
-.app{height:100%;height:100dvh;max-width:480px;margin:0 auto;display:flex;flex-direction:column;
+html,body{height:100%;background:#140b06;color:#f3e6d0;overflow:hidden;
+  font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+  touch-action:manipulation;-webkit-text-size-adjust:100%;user-select:none;-webkit-user-select:none}
+.app{height:100%;height:100dvh;display:flex;flex-direction:column;
+  background:radial-gradient(ellipse at 50% 40%,#2a170c 0%,#140b06 70%);
   padding:calc(4px + env(safe-area-inset-top,0px)) 8px calc(6px + env(safe-area-inset-bottom,0px));}
-header{display:flex;align-items:center;justify-content:space-between;flex-shrink:0;min-height:32px;padding:0 2px}
-h1{font-size:18px;color:#e8c57a;letter-spacing:4px;font-weight:700}
-.iconbtn{background:transparent;border:0;color:#e8c57a;font-size:18px;padding:6px 8px;line-height:1;cursor:pointer}
-.status{flex-shrink:0;text-align:center;font-size:15px;min-height:24px;line-height:24px;color:#f3e6d0;font-weight:600}
+.panel{display:contents}
+header{display:flex;align-items:center;justify-content:space-between;flex-shrink:0;min-height:34px;padding:0 2px}
+h1{font-family:"XQKai","Kaiti SC","STKaiti",serif;font-size:22px;color:#e8c57a;letter-spacing:5px;font-weight:700;
+  text-shadow:0 1px 0 #000}
+.hbtns{display:flex;gap:2px}
+.iconbtn{background:rgba(255,255,255,.04);border:1px solid rgba(232,197,122,.25);border-radius:8px;color:#e8c57a;font-size:13px;
+  padding:5px 8px;line-height:1;cursor:pointer;font-family:inherit}
+.status{flex-shrink:0;text-align:center;font-size:16px;min-height:26px;line-height:26px;color:#f3e6d0;font-weight:700}
 .status.check{color:#ff6b5a;font-weight:800}
 .status.over{color:#e8c57a}
 .modes,.opts,.controls{display:flex;gap:6px;flex-shrink:0;justify-content:center;flex-wrap:wrap}
-.modes{margin:2px 0 2px}
-.opts{margin:0 0 2px;min-height:0}
-button.tab,button.seg,button.act{
-  appearance:none;border:1px solid #8a5a32;background:#3a2416;color:#f3e6d0;
-  border-radius:10px;padding:6px 10px;font-size:14px;font-family:inherit;cursor:pointer;
-  min-height:34px;line-height:1.2}
-button.tab.on,button.seg.on{background:#8b1e1e;border-color:#c44;color:#fff}
+.modes{margin:2px 0}
+.opts{margin:2px 0}
+button.tab,button.seg,button.act{appearance:none;border:1px solid #7a4d2a;background:linear-gradient(#45291a,#331d11);color:#f3e6d0;
+  border-radius:10px;padding:6px 10px;font-size:14px;font-family:inherit;cursor:pointer;min-height:34px;line-height:1.2}
+button.tab.on,button.seg.on{background:linear-gradient(#a32222,#7d1616);border-color:#d5554a;color:#fff}
 button.act{flex:1;min-width:0}
-button.act.primary{background:#6a2a16;border-color:#c47a3a;color:#ffe7c2}
-button.act.danger{background:#4a1515;border-color:#a33;color:#ffd0c8}
-button.tab:disabled,button.seg:disabled,button.act:disabled{opacity:.45}
-.flip-row{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;color:#d8c4a4;padding:2px 0}
+button.act.primary{background:linear-gradient(#7a3418,#5e2410);border-color:#c47a3a;color:#ffe7c2}
+button.act.danger{background:linear-gradient(#561a1a,#401212);border-color:#a33;color:#ffd0c8}
+button:disabled{opacity:.45}
+.flip-row{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;color:#d8c4a4;padding:4px 0}
 .flip-row input{width:16px;height:16px}
-.captured{flex-shrink:0;min-height:0;display:flex;align-items:center;justify-content:center;gap:2px;overflow:hidden}
-.captured:empty{display:none}
+.enote{flex-shrink:0;text-align:center;font-size:11px;color:#a8916e;min-height:14px;line-height:14px}
+.captured{flex-shrink:0;display:flex;align-items:center;justify-content:center;gap:2px;overflow:hidden;min-height:22px}
 .captured span{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;
-  font-size:12px;background:#e8d0a4;border:1px solid #8a5a32;font-weight:700;line-height:1}
-.captured span.r{color:#b01818}
-.captured span.b{color:#1a120c}
-.board-wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
-#board{display:block;touch-action:none;max-width:100%;max-height:100%}
-.moves{flex-shrink:0;max-height:52px;overflow-y:auto;-webkit-overflow-scrolling:touch;
-  font-size:12px;line-height:1.5;color:#cbb896;padding:2px 4px;text-align:center}
-.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
-.banner{background:rgba(26,18,12,.86);color:#e8c57a;font-size:28px;font-weight:800;letter-spacing:4px;
-  padding:14px 22px;border-radius:14px;border:1px solid #e8c57a;text-align:center;line-height:1.4}
-.banner small{display:block;font-size:14px;letter-spacing:2px;color:#f3e6d0;font-weight:600;margin-top:4px}
-.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;
-  z-index:20;padding:20px}
+  font-family:"XQKai","Kaiti SC",serif;font-size:13px;background:radial-gradient(#f2dcb0,#d6b37c);border:1px solid #8a5a32;font-weight:700;line-height:1;box-shadow:0 1px 2px #000}
+.captured span.r{color:#a8121a}
+.captured span.b{color:#1b1612}
+.board-wrap{flex:1;min-height:0;position:relative;margin:0 -8px;overflow:hidden}
+.board-wrap canvas.gl{display:block;position:absolute;inset:0;touch-action:none}
+#board{display:block;margin:auto;touch-action:none;max-width:100%;max-height:100%}
+.loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#c9ad7f;font-size:15px;letter-spacing:2px}
+.moves{flex-shrink:0;max-height:40px;overflow-y:auto;-webkit-overflow-scrolling:touch;font-size:12px;line-height:1.6;color:#cbb896;padding:2px 4px;text-align:center}
+.overlay{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.banner{background:rgba(26,14,8,.86);color:#e8c57a;font-family:"XQKai","Kaiti SC",serif;font-size:32px;font-weight:800;letter-spacing:6px;
+  padding:14px 26px;border-radius:14px;border:1px solid #e8c57a;text-align:center;line-height:1.4;box-shadow:0 6px 30px #000}
+.banner small{display:block;font-size:15px;letter-spacing:2px;color:#f3e6d0;font-weight:600;margin-top:4px;font-family:-apple-system,"PingFang SC",sans-serif}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:20;padding:20px}
 .modal.hidden{display:none}
-.dialog{background:#2a1a10;border:1px solid #8a5a32;border-radius:16px;padding:20px 18px;max-width:320px;width:100%;
-  color:#f3e6d0}
+.dialog{background:#2a1a10;border:1px solid #8a5a32;border-radius:16px;padding:20px 18px;max-width:320px;width:100%;color:#f3e6d0}
 .dialog p{font-size:16px;line-height:1.5;margin-bottom:16px;text-align:center}
 .dialog .row{display:flex;gap:8px}
 .think{color:#e8c57a}
+/* desktop / landscape: board left, panel right */
+@media (min-width:820px) and (min-aspect-ratio:1/1){
+  .app{display:grid;grid-template-columns:1fr 340px;grid-template-rows:auto 1fr;padding:14px;column-gap:16px;row-gap:8px}
+  .board-wrap{grid-column:1;grid-row:1 / span 2;margin:0;border-radius:14px}
+  .panel{display:flex;flex-direction:column;gap:8px;min-height:0}
+  #panelTop{grid-column:2;grid-row:1;padding-top:8px}
+  #panelBot{grid-column:2;grid-row:2}
+  .panel .moves{max-height:none;flex:1;text-align:left;font-size:14px;background:rgba(0,0,0,.25);border-radius:10px;padding:8px 10px}
+  .status{font-size:22px;min-height:34px;line-height:34px}
+  h1{font-size:30px}
+  button.tab,button.seg,button.act{font-size:16px;min-height:42px;padding:8px 14px}
+  .iconbtn{font-size:15px;padding:7px 10px}
+  .enote{font-size:13px}
+  .captured span{width:26px;height:26px;font-size:17px}
+}
 </style>
 </head>
 <body>
 <div class="app" id="app">
+  <div class="panel" id="panelTop">
   <header>
     <h1>中国象棋</h1>
-    <button class="iconbtn" id="btnSound" aria-label="声音" title="声音">音效关</button>
+    <div class="hbtns">
+      <button class="iconbtn" id="btnView" title="视角">立体</button>
+      <button class="iconbtn" id="btnSound" title="声音">音效关</button>
+    </div>
   </header>
   <div class="status" id="status">红方走棋</div>
   <div class="modes">
@@ -85,11 +107,14 @@ button.tab:disabled,button.seg:disabled,button.act:disabled{opacity:.45}
   <div class="opts" id="optsPvp">
     <label class="flip-row"><input type="checkbox" id="flipTurn">轮流翻转棋盘</label>
   </div>
+  <div class="enote" id="engineNote"></div>
   <div class="captured" id="capTop"></div>
+  </div>
   <div class="board-wrap" id="boardWrap">
-    <canvas id="board"></canvas>
+    <div class="loading" id="loading">棋盘摆放中…</div>
     <div class="overlay" id="overlay" hidden><div class="banner" id="banner"></div></div>
   </div>
+  <div class="panel" id="panelBot">
   <div class="captured" id="capBot"></div>
   <div class="controls">
     <button class="act primary" id="btnNew">开始新局</button>
@@ -97,6 +122,7 @@ button.tab:disabled,button.seg:disabled,button.act:disabled{opacity:.45}
     <button class="act danger" id="btnResign">认输</button>
   </div>
   <div class="moves" id="moves"></div>
+  </div>
 </div>
 <div class="modal hidden" id="modal">
   <div class="dialog">
@@ -108,7 +134,7 @@ button.tab:disabled,button.seg:disabled,button.act:disabled{opacity:.45}
   </div>
 </div>
 <script src="engine.js"></script>
-<script src="app.js"></script>
-<script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
+<script type="module" src="app.js"></script>
+<script>if('serviceWorker' in navigator&&!/[?&]nosw=1/.test(location.search)){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
 </body>
 </html>

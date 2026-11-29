@@ -1,0 +1,622 @@
+// 3D xiangqi board renderer (Three.js). Game rules live in engine.js; this only draws and picks.
+import * as THREE from './vendor/three.module.min.js';
+import { RoundedBoxGeometry } from './vendor/RoundedBoxGeometry.js';
+import { RoomEnvironment } from './vendor/RoomEnvironment.js';
+
+const CELL = 1;
+const MARGIN = 0.82;               // board edge beyond outer lines
+const BW = 8 + MARGIN * 2;         // board width  (x)
+const BD = 9 + MARGIN * 2;         // board depth  (z)
+const BT = 0.36;                   // board thickness
+const TOP = BT;                    // board top y
+const PR = 0.445;                  // piece radius
+const PH = 0.27;                   // piece height
+const KAI = '"XQKai","Kaiti SC","STKaiti","KaiTi","Noto Serif CJK SC","Songti SC",serif';
+
+const RED_INK = '#9e0f14';
+const BLACK_INK = '#1b1612';
+const CHARS = { 1: ['', '帅', '仕', '相', '马', '车', '炮', '兵'], 2: ['', '将', '士', '象', '马', '车', '炮', '卒'] };
+
+function sideOf(p) { return p >> 3; }
+function typeOf(p) { return p & 7; }
+export function sqToWorld(sq) {
+  const x = sq % 9, y = (sq / 9) | 0;
+  return new THREE.Vector3(x - 4, TOP, (9 - y) - 4.5);
+}
+
+// ---------- procedural textures ----------
+function hash2(ix, iy, seed) {
+  let h = (ix * 374761393 + iy * 668265263 + seed * 2147483647) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h & 0xffff) / 65535;
+}
+function vnoise(x, y, seed) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy, seed), b = hash2(ix + 1, iy, seed), c = hash2(ix, iy + 1, seed), d = hash2(ix + 1, iy + 1, seed);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function fbm(x, y, seed, oct) {
+  let s = 0, amp = 0.5, f = 1;
+  for (let i = 0; i < oct; i++) { s += amp * vnoise(x * f, y * f, seed + i * 17); amp *= 0.5; f *= 2.03; }
+  return s;
+}
+// Long-grain wood. Grain runs along x.
+function woodCanvas(w, h, o) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(w, h);
+  const d = img.data;
+  const L = o.light, D = o.dark;
+  const sx = o.sx || 0.004, sy = o.sy || 0.035, rings = o.rings || 18, turb = o.turb || 5, seed = o.seed || 1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const n = fbm(x * sx, y * sy * 0.25, seed, 3);
+      const v = (y / h) * rings + n * turb;
+      const f = v - Math.floor(v);
+      let t = Math.pow(Math.abs(Math.sin(f * Math.PI)), 0.35);    // broad bands
+      t = 1 - t;
+      const fiber = vnoise(x * 0.9 / (o.fiberX || 1), y * 0.06, seed + 99);
+      const fine = vnoise(x * 0.02, y * 1.3, seed + 7);
+      let k = 0.18 + t * 0.55 + (fiber - 0.5) * 0.18 + (fine - 0.5) * 0.12 + (n - 0.5) * 0.3;
+      k = Math.max(0, Math.min(1, k));
+      const i = (y * w + x) * 4;
+      d[i] = L[0] + (D[0] - L[0]) * k;
+      d[i + 1] = L[1] + (D[1] - L[1]) * k;
+      d[i + 2] = L[2] + (D[2] - L[2]) * k;
+      d[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+function texFrom(canvas, renderer, srgb = true) {
+  const t = new THREE.CanvasTexture(canvas);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  t.needsUpdate = true;
+  return t;
+}
+
+// Board top: grain + engraved lines + river text. Returns {map, bump}.
+function boardTextures(renderer, size) {
+  const W = size, H = Math.round(size * BD / BW);
+  const u = W / BW;                         // px per cell
+  const ox = MARGIN * u, oy = MARGIN * u;   // origin of line grid
+  const grain = woodCanvas(1024, Math.round(1024 * BD / BW), { light: [206, 146, 76], dark: [150, 88, 36], rings: 26, turb: 2.6, seed: 11, sx: 0.006, sy: 0.05 });
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.drawImage(grain, 0, 0, W, H);
+  // soft vignette towards edges (aged wood)
+  const vg = g.createRadialGradient(W / 2, H / 2, W * 0.25, W / 2, H / 2, W * 0.75);
+  vg.addColorStop(0, 'rgba(255,230,180,0.10)'); vg.addColorStop(1, 'rgba(90,45,10,0.22)');
+  g.fillStyle = vg; g.fillRect(0, 0, W, H);
+
+  const bump = document.createElement('canvas'); bump.width = W >> 1; bump.height = H >> 1;
+  const b = bump.getContext('2d');
+  b.fillStyle = '#fff'; b.fillRect(0, 0, bump.width, bump.height);
+
+  const P = (x, y) => [ox + x * u, oy + (9 - y) * u];
+  const lw = Math.max(2, u * 0.042);
+  function path(ctx, scale, fn) { ctx.save(); ctx.scale(scale, scale); ctx.beginPath(); fn(ctx); ctx.restore(); }
+  function lines(ctx) {
+    for (let y = 0; y <= 9; y++) { const a = P(0, y), e = P(8, y); ctx.moveTo(a[0], a[1]); ctx.lineTo(e[0], e[1]); }
+    for (let x = 0; x <= 8; x++) {
+      if (x === 0 || x === 8) { const a = P(x, 0), e = P(x, 9); ctx.moveTo(a[0], a[1]); ctx.lineTo(e[0], e[1]); }
+      else { let a = P(x, 0), e = P(x, 4); ctx.moveTo(a[0], a[1]); ctx.lineTo(e[0], e[1]); a = P(x, 5); e = P(x, 9); ctx.moveTo(a[0], a[1]); ctx.lineTo(e[0], e[1]); }
+    }
+    // palaces
+    [[3, 0, 5, 2], [5, 0, 3, 2], [3, 7, 5, 9], [5, 7, 3, 9]].forEach(q => { const a = P(q[0], q[1]), e = P(q[2], q[3]); ctx.moveTo(a[0], a[1]); ctx.lineTo(e[0], e[1]); });
+    // position marks
+    const marks = [[1, 2], [7, 2], [1, 7], [7, 7], [0, 3], [2, 3], [4, 3], [6, 3], [8, 3], [0, 6], [2, 6], [4, 6], [6, 6], [8, 6]];
+    const gap = u * 0.08, len = u * 0.2;
+    marks.forEach(([x, y]) => {
+      const [cx, cy] = P(x, y);
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([dx, dy]) => {
+        if ((x === 0 && dx < 0) || (x === 8 && dx > 0)) return;
+        const px = cx + dx * gap, py = cy + dy * gap;
+        ctx.moveTo(px + dx * len, py); ctx.lineTo(px, py); ctx.lineTo(px, py + dy * len);
+      });
+    });
+  }
+  // engraved: highlight below-right, dark groove on top
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  g.save(); g.translate(1.5, 1.8); path(g, 1, lines); g.strokeStyle = 'rgba(255,236,196,0.45)'; g.lineWidth = lw; g.stroke(); g.restore();
+  path(g, 1, lines); g.strokeStyle = 'rgba(70,32,10,0.92)'; g.lineWidth = lw; g.stroke();
+  // outer frame double line
+  const fr = (pad, w2, col) => { const a = P(0, 9), e = P(8, 0); g.strokeStyle = col; g.lineWidth = w2; g.strokeRect(a[0] - pad, a[1] - pad, e[0] - a[0] + pad * 2, e[1] - a[1] + pad * 2); };
+  fr(u * 0.13 + 1.5, lw * 2.2, 'rgba(255,236,196,0.35)');
+  fr(u * 0.13, lw * 2.2, 'rgba(70,32,10,0.92)');
+  b.lineCap = 'round'; path(b, 0.5, lines); b.strokeStyle = '#000'; b.lineWidth = lw * 1.2; b.stroke();
+  { const a = P(0, 9), e = P(8, 0), pad = u * 0.13; b.save(); b.scale(0.5, 0.5); b.strokeStyle = '#000'; b.lineWidth = lw * 2.4; b.strokeRect(a[0] - pad, a[1] - pad, e[0] - a[0] + pad * 2, e[1] - a[1] + pad * 2); b.restore(); }
+  // river text
+  const ry = oy + 4.5 * u;
+  const txt = [['楚', 1.5], ['河', 2.5], ['汉', 5.5], ['界', 6.5]];
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const fs = u * 0.72;
+  txt.forEach(([t, x]) => {
+    const cx = ox + x * u;
+    g.font = `${fs}px ${KAI}`;
+    g.fillStyle = 'rgba(255,236,196,0.45)'; g.fillText(t, cx + 2, ry + 2.5);
+    g.fillStyle = 'rgba(78,36,12,0.88)'; g.fillText(t, cx, ry);
+    g.strokeStyle = 'rgba(78,36,12,0.6)'; g.lineWidth = u * 0.012; g.strokeText(t, cx, ry);
+    b.save(); b.scale(0.5, 0.5); b.font = `${fs}px ${KAI}`; b.textAlign = 'center'; b.textBaseline = 'middle'; b.fillStyle = '#000'; b.fillText(t, cx, ry); b.restore();
+  });
+  return { map: texFrom(c, renderer), bump: texFrom(bump, renderer, false) };
+}
+
+function tableTexture(renderer) {
+  const c = woodCanvas(512, 512, { light: [84, 46, 24], dark: [40, 20, 9], rings: 17, turb: 1.6, seed: 5, sx: 0.008, sy: 0.08 });
+  const t = texFrom(c, renderer);
+  t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
+  t.repeat.set(6, 6);
+  return t;
+}
+
+// piece top: boxwood face, engraved ring + character in red / black ink.
+let pieceGrain = null;
+function pieceTopTexture(renderer, side, typ, S) {
+  if (!pieceGrain) pieceGrain = woodCanvas(512, 512, { light: [232, 196, 140], dark: [190, 138, 76], rings: 9, turb: 3, seed: 23, sx: 0.006, sy: 0.03 });
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d');
+  const R = S / 2;
+  g.save();
+  g.translate(R, R); g.rotate((typ * 0.9 + side * 2.1)); g.translate(-R, -R);
+  g.drawImage(pieceGrain, (typ * 37 + side * 53) % 128, (typ * 61) % 128, 384, 384, 0, 0, S, S);
+  g.restore();
+  // lacquer sheen: soft radial
+  const rg = g.createRadialGradient(R * 0.8, R * 0.7, R * 0.1, R, R, R);
+  rg.addColorStop(0, 'rgba(255,248,230,0.18)'); rg.addColorStop(0.75, 'rgba(255,240,210,0)'); rg.addColorStop(1, 'rgba(110,60,20,0.35)');
+  g.fillStyle = rg; g.fillRect(0, 0, S, S);
+  const ink = side === 1 ? RED_INK : BLACK_INK;
+  // engraved ring
+  const ringR = R * 0.84;
+  g.lineWidth = R * 0.045;
+  g.strokeStyle = 'rgba(255,246,222,0.7)'; g.beginPath(); g.arc(R + R * 0.012, R + R * 0.016, ringR, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = ink; g.beginPath(); g.arc(R, R, ringR, 0, Math.PI * 2); g.stroke();
+  // character
+  const ch = CHARS[side][typ];
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `${Math.round(R * 1.28)}px ${KAI}`;
+  const cy = R * 1.0;
+  g.fillStyle = 'rgba(255,246,222,0.75)'; g.fillText(ch, R + R * 0.018, cy + R * 0.024);
+  g.lineJoin = 'round';
+  g.strokeStyle = ink; g.lineWidth = R * 0.02; g.strokeText(ch, R, cy);
+  g.fillStyle = ink; g.fillText(ch, R, cy);
+  // bump (recessed ink)
+  const bc = document.createElement('canvas'); bc.width = bc.height = S / 2;
+  const b = bc.getContext('2d');
+  b.fillStyle = '#fff'; b.fillRect(0, 0, S / 2, S / 2);
+  b.scale(0.5, 0.5);
+  b.strokeStyle = '#000'; b.lineWidth = R * 0.045; b.beginPath(); b.arc(R, R, ringR, 0, Math.PI * 2); b.stroke();
+  b.textAlign = 'center'; b.textBaseline = 'middle'; b.font = g.font; b.lineJoin = 'round';
+  b.fillStyle = '#000'; b.strokeStyle = '#000'; b.lineWidth = R * 0.05; b.strokeText(ch, R, cy); b.fillText(ch, R, cy);
+  return { map: texFrom(c, renderer), bump: texFrom(bc, renderer, false) };
+}
+
+function radialTexture(renderer, inner, outer) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const rg = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  rg.addColorStop(0, inner); rg.addColorStop(0.55, inner); rg.addColorStop(1, outer);
+  g.fillStyle = rg; g.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
+
+export class Board3D {
+  constructor(container, opts = {}) {
+    this.container = container;
+    this.onPick = opts.onPick || (() => {});
+    const mobile = Math.min(screen.width, screen.height) < 700;
+    this.mobile = mobile;
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!opts.preserve });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 2.5 : 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.92;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.domElement.className = 'gl';
+    container.appendChild(renderer.domElement);
+    this.renderer = renderer;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x140b06);
+    scene.fog = new THREE.Fog(0x140b06, 18, 34);
+    this.scene = scene;
+    const pm = new THREE.PMREMGenerator(renderer);
+    scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.45;
+
+    this.camera = new THREE.PerspectiveCamera(30, 1, 0.5, 80);
+    this.view = { az: 0, azTarget: 0, tilt: opts.tilt || 'persp' };
+
+    // lights: warm key from upper-left front, soft fill
+    const hemi = new THREE.HemisphereLight(0xffe7c4, 0x2a1408, 0.42);
+    scene.add(hemi);
+    const key = new THREE.DirectionalLight(0xffdcae, 2.05);
+    key.position.set(-5, 13, 6);
+    key.castShadow = true;
+    key.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
+    const sc = key.shadow.camera; sc.left = -8; sc.right = 8; sc.top = 8; sc.bottom = -8; sc.near = 2; sc.far = 30;
+    key.shadow.radius = 4; key.shadow.bias = -0.0006; key.shadow.normalBias = 0.02;
+    scene.add(key);
+    const rim = new THREE.DirectionalLight(0xffc890, 0.5);
+    rim.position.set(6, 6, -8);
+    scene.add(rim);
+
+    // table
+    const tableMat = new THREE.MeshStandardMaterial({ map: tableTexture(renderer), roughness: 0.62, metalness: 0 });
+    const table = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), tableMat);
+    table.rotation.x = -Math.PI / 2; table.position.y = -0.12; table.receiveShadow = true;
+    scene.add(table);
+
+    // board slab + darker plinth
+    const bt = boardTextures(renderer, mobile ? 2048 : 2560);
+    const sideWood = woodCanvas(512, 128, { light: [196, 140, 78], dark: [130, 80, 36], rings: 6, turb: 3, seed: 3 });
+    const sideTex = texFrom(sideWood, renderer);
+    const slabMat = new THREE.MeshStandardMaterial({ map: sideTex, roughness: 0.5, metalness: 0 });
+    const slab = new THREE.Mesh(new RoundedBoxGeometry(BW, BT - 0.08, BD, 5, 0.07), slabMat);
+    slab.position.y = 0.08 + (BT - 0.08) / 2;
+    slab.castShadow = true; slab.receiveShadow = true;
+    scene.add(slab);
+    const plinth = new THREE.Mesh(new RoundedBoxGeometry(BW - 0.5, 0.22, BD - 0.5, 3, 0.05), new THREE.MeshStandardMaterial({ color: 0x3b2010, roughness: 0.7 }));
+    plinth.position.y = -0.12 + 0.11; plinth.castShadow = true;
+    scene.add(plinth);
+    const topMat = new THREE.MeshStandardMaterial({ map: bt.map, bumpMap: bt.bump, bumpScale: 1.2, roughness: 0.48, metalness: 0 });
+    const top = new THREE.Mesh(new THREE.PlaneGeometry(BW - 0.12, BD - 0.12), topMat);
+    // map uv to full texture though slightly smaller plane: fine (0.06 border clipped)
+    top.rotation.x = -Math.PI / 2; top.position.y = TOP + 0.001; top.receiveShadow = true;
+    scene.add(top);
+    this.boardTop = top;
+
+    // shared piece geometry: lathe body (side + bevels), separate textured cap
+    const prof = [];
+    const r = PR, h = PH, bev = 0.05;
+    prof.push(new THREE.Vector2(0, 0));
+    prof.push(new THREE.Vector2(r - 0.035, 0));
+    for (let i = 0; i <= 6; i++) { const a = -Math.PI / 2 + (i / 6) * Math.PI / 2; prof.push(new THREE.Vector2(r - 0.035 + Math.cos(a) * 0.035, 0.035 + Math.sin(a) * 0.035)); }
+    prof.push(new THREE.Vector2(r, h - bev));
+    for (let i = 1; i <= 8; i++) { const a = (i / 8) * Math.PI / 2; prof.push(new THREE.Vector2(r - bev + Math.cos(a) * bev, h - bev + Math.sin(a) * bev)); }
+    prof.push(new THREE.Vector2(r - bev - 0.005, h));
+    this.capR = r - bev - 0.004;
+    this.bodyGeo = new THREE.LatheGeometry(prof, 56);
+    this.capGeo = new THREE.CircleGeometry(this.capR, 56);
+    this.capGeo.rotateX(-Math.PI / 2);
+    const bodyWood = woodCanvas(512, 64, { light: [222, 184, 126], dark: [176, 126, 66], rings: 3, turb: 2, seed: 41, sx: 0.02, sy: 0.4 });
+    const bodyTex = texFrom(bodyWood, renderer);
+    this.bodyMat = new THREE.MeshStandardMaterial({ map: bodyTex, roughness: 0.38, metalness: 0 });
+    this.capMats = {};
+    this.texSize = mobile ? 256 : 512;
+    if ((window.devicePixelRatio || 1) >= 2) this.texSize = 512;
+
+    // contact shadow decal
+    this.aoTex = radialTexture(renderer, 'rgba(30,12,0,0.55)', 'rgba(30,12,0,0)');
+    this.aoGeo = new THREE.PlaneGeometry(PR * 2.7, PR * 2.7); this.aoGeo.rotateX(-Math.PI / 2);
+    this.aoMat = new THREE.MeshBasicMaterial({ map: this.aoTex, transparent: true, depthWrite: false });
+
+    // markers
+    this.markGroup = new THREE.Group(); scene.add(this.markGroup);
+    this.dotGeo = new THREE.CircleGeometry(0.13, 32); this.dotGeo.rotateX(-Math.PI / 2);
+    this.dotMat = new THREE.MeshBasicMaterial({ color: 0x1f8a3c, transparent: true, opacity: 0.82, depthWrite: false });
+    this.dotRim = new THREE.MeshBasicMaterial({ color: 0xf6ffe8, transparent: true, opacity: 0.55, depthWrite: false });
+    this.ringGeo = new THREE.RingGeometry(PR + 0.03, PR + 0.11, 48);
+    this.lastGeo = new THREE.RingGeometry(PR + 0.02, PR + 0.12, 48); this.lastGeo.rotateX(-Math.PI / 2); this.ringGeo.rotateX(-Math.PI / 2);
+    this.capRingMat = new THREE.MeshBasicMaterial({ color: 0xe0281e, transparent: true, opacity: 0.95, depthWrite: false });
+    this.lastRingMat = new THREE.MeshBasicMaterial({ color: 0xffb020, transparent: true, opacity: 0.95, depthWrite: false });
+    this.fromGeo = new THREE.RingGeometry(0.2, 0.28, 40); this.fromGeo.rotateX(-Math.PI / 2);
+    this.glowTex = radialTexture(renderer, 'rgba(255,40,20,0.85)', 'rgba(255,40,20,0)');
+    this.selTex = radialTexture(renderer, 'rgba(255,200,80,0.8)', 'rgba(255,200,80,0)');
+    this.glowGeo = new THREE.PlaneGeometry(PR * 3.2, PR * 3.2); this.glowGeo.rotateX(-Math.PI / 2);
+    this.checkGlow = new THREE.Mesh(this.glowGeo, new THREE.MeshBasicMaterial({ map: this.glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.checkGlow.visible = false; scene.add(this.checkGlow);
+    this.selGlow = new THREE.Mesh(this.glowGeo, new THREE.MeshBasicMaterial({ map: this.selTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.selGlow.visible = false; scene.add(this.selGlow);
+
+    this.pieces = new Map();   // sq -> {group, p}
+    this.tweens = [];
+    this.slow = 1;   // test hook: >1 slows animations for frame captures
+    this.dirty = true;
+    this.raycaster = new THREE.Raycaster();
+    this.plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -TOP);
+
+    this._bindPointer();
+    this._ro = new ResizeObserver(() => this.resize());
+    this._ro.observe(container);
+    this.resize();
+    this._loop = this._loop.bind(this);
+    requestAnimationFrame(this._loop);
+  }
+
+  capMat(p) {
+    if (!this.capMats[p]) {
+      const t = pieceTopTexture(this.renderer, sideOf(p), typeOf(p), this.texSize);
+      this.capMats[p] = new THREE.MeshStandardMaterial({ map: t.map, bumpMap: t.bump, bumpScale: 1.5, roughness: 0.36, metalness: 0 });
+    }
+    return this.capMats[p];
+  }
+
+  makePiece(p) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(this.bodyGeo, this.bodyMat);
+    body.castShadow = true; body.receiveShadow = true;
+    const cap = new THREE.Mesh(this.capGeo, this.capMat(p));
+    cap.position.y = PH + 0.0005; cap.receiveShadow = true;
+    // random slight rotation so the grain differs, but keep text upright for its owner
+    g.add(body); g.add(cap);
+    const ao = new THREE.Mesh(this.aoGeo, this.aoMat); ao.position.y = 0.004; ao.renderOrder = 1;
+    g.add(ao);
+    g.userData = { p, ao, body, cap, lift: 0 };
+    return g;
+  }
+
+  orientPiece(g) {
+    // characters face their owner's side? Real sets: every piece reads upright for its owner.
+    // We make them readable for whoever is at the near side of the camera.
+    g.rotation.y = this.view.azTarget;
+  }
+
+  // Sync meshes to a board array without animation.
+  sync(board) {
+    for (const [sq, obj] of this.pieces) {
+      if (board[sq] !== obj.userData.p) { this.scene.remove(obj); this.pieces.delete(sq); }
+    }
+    for (let sq = 0; sq < 90; sq++) {
+      const p = board[sq];
+      if (!p || this.pieces.has(sq)) continue;
+      const g = this.makePiece(p);
+      g.position.copy(sqToWorld(sq));
+      this.orientPiece(g);
+      this.scene.add(g); this.pieces.set(sq, g);
+    }
+    for (const g of this.pieces.values()) { g.position.y = TOP; g.userData.lift = 0; }
+    this.dirty = true;
+  }
+
+  // Animate a move already decided by the rules engine; captured piece is knocked off the board.
+  animateMove(from, to, dur = 340) {
+    const g = this.pieces.get(from);
+    if (!g) return Promise.resolve();
+    const victim = this.pieces.get(to);
+    this.pieces.delete(from);
+    this.pieces.set(to, g);
+    const a = g.position.clone(); a.y = TOP + (g.userData.lift || 0);
+    const b = sqToWorld(to);
+    const dist = a.distanceTo(b);
+    const hgt = 0.35 + Math.min(0.6, dist * 0.08);
+    g.userData.lift = 0;
+    return new Promise(res => {
+      this.tweens.push({ t0: performance.now(), dur: dur + dist * 18, step: (k) => {
+        const e = ease(k);
+        g.position.lerpVectors(a, b, e);
+        g.position.y = TOP + (a.y - TOP) * (1 - e) + Math.sin(Math.PI * e) * hgt;
+        g.userData.ao.material = this.aoMat;
+        g.userData.ao.position.y = 0.004 - (g.position.y - TOP);
+        g.userData.ao.scale.setScalar(1 + (g.position.y - TOP) * 0.8);
+        if (victim && k > 0.72 && !victim.userData.hit) { victim.userData.hit = true; this._knock(victim, b, a); }
+      }, done: () => { g.position.copy(b); g.userData.ao.position.y = 0.004; g.userData.ao.scale.setScalar(1); res(); } });
+      this.dirty = true;
+    });
+  }
+
+  _knock(victim, at, fromPos) {
+    const dir = new THREE.Vector3().subVectors(at, fromPos); dir.y = 0;
+    if (dir.lengthSq() < 1e-6) dir.set(1, 0, 0);
+    dir.normalize();
+    const start = victim.position.clone();
+    const dest = start.clone().addScaledVector(dir, 0.9); dest.y = TOP;
+    const mats = [];
+    victim.traverse(o => { if (o.material) { o.material = o.material.clone(); o.material.transparent = true; mats.push(o.material); } });
+    victim.userData.ao.visible = false;
+    const axis = new THREE.Vector3(dir.z, 0, -dir.x);
+    const q0 = victim.quaternion.clone();
+    this.tweens.push({ t0: performance.now(), dur: 700, step: (k) => {
+      const e = easeOut(k);
+      victim.position.lerpVectors(start, dest, e);
+      victim.position.y = TOP + Math.sin(Math.PI * Math.min(1, k * 1.15)) * 0.9;
+      victim.quaternion.copy(q0).premultiply(new THREE.Quaternion().setFromAxisAngle(axis, e * 2.2));
+      victim.scale.setScalar(1 - 0.25 * e);
+      const op = k < 0.45 ? 1 : 1 - (k - 0.45) / 0.55;
+      mats.forEach(m => m.opacity = op);
+    }, done: () => { this.scene.remove(victim); } });
+  }
+
+  setLift(sq) {
+    for (const [s, g] of this.pieces) {
+      const want = s === sq ? 0.28 : 0;
+      if (g.userData.lift !== want) {
+        const from = g.userData.lift || 0;
+        g.userData.lift = want;
+        this.tweens.push({ t0: performance.now(), dur: 160, step: (k) => {
+          const y = from + (want - from) * easeOut(k);
+          g.position.y = TOP + y;
+          g.userData.ao.position.y = 0.004 - y;
+          g.userData.ao.scale.setScalar(1 + y * 0.9);
+          g.userData.ao.material.opacity = 1;
+        }, done: () => {} });
+      }
+    }
+    if (sq >= 0) { this.selGlow.position.copy(sqToWorld(sq)); this.selGlow.position.y = TOP + 0.003; this.selGlow.visible = true; }
+    else this.selGlow.visible = false;
+    this.dirty = true;
+  }
+
+  // markers: {dots:[sq], caps:[sq], lastFrom, lastTo, check: sq|-1}
+  setMarkers(m) {
+    const grp = this.markGroup;
+    while (grp.children.length) grp.remove(grp.children[0]);
+    (m.dots || []).forEach(sq => {
+      const v = sqToWorld(sq);
+      const rim = new THREE.Mesh(this.dotGeo, this.dotRim); rim.scale.setScalar(1.35); rim.position.set(v.x, TOP + 0.004, v.z); grp.add(rim);
+      const d = new THREE.Mesh(this.dotGeo, this.dotMat); d.position.set(v.x, TOP + 0.006, v.z); grp.add(d);
+    });
+    (m.caps || []).forEach(sq => {
+      const v = sqToWorld(sq);
+      const r = new THREE.Mesh(this.ringGeo, this.capRingMat); r.position.set(v.x, TOP + 0.006, v.z); grp.add(r);
+    });
+    if (m.lastTo >= 0) {
+      const v = sqToWorld(m.lastTo);
+      const r = new THREE.Mesh(this.lastGeo, this.lastRingMat); r.position.set(v.x, TOP + 0.005, v.z); grp.add(r);
+    }
+    if (m.lastFrom >= 0) {
+      const v = sqToWorld(m.lastFrom);
+      const r = new THREE.Mesh(this.fromGeo, this.lastRingMat); r.position.set(v.x, TOP + 0.005, v.z); grp.add(r);
+    }
+    if (m.check >= 0) { const v = sqToWorld(m.check); this.checkGlow.position.set(v.x, TOP + 0.004, v.z); this.checkGlow.visible = true; }
+    else this.checkGlow.visible = false;
+    this.dirty = true;
+  }
+
+  // near side: 1 = red near (default), 2 = black near
+  setNearSide(side, animate = true) {
+    const target = side === 2 ? Math.PI : 0;
+    if (target === this.view.azTarget) return;
+    this.view.azTarget = target;
+    const from = this.view.az;
+    const rots = [...this.pieces.values()].map(g => [g, g.rotation.y]);
+    if (!animate) { this.view.az = target; rots.forEach(([g]) => g.rotation.y = target); this._place(); this.dirty = true; return; }
+    this.tweens.push({ t0: performance.now(), dur: 750, step: (k) => {
+      const e = ease(k);
+      this.view.az = from + (target - from) * e;
+      rots.forEach(([g, r0]) => g.rotation.y = r0 + (target - r0) * e);
+      this._place();
+    }, done: () => {} });
+    this.dirty = true;
+  }
+
+  setTilt(t) { this.view.tilt = t; this.resize(); }
+
+  resize() {
+    const w = Math.max(1, this.container.clientWidth), h = Math.max(1, this.container.clientHeight);
+    this.renderer.setSize(w, h, false);
+    this.renderer.domElement.style.width = w + 'px';
+    this.renderer.domElement.style.height = h + 'px';
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this._place();
+    this.dirty = true;
+  }
+
+  // Camera: polar angle from vertical; fit board into view.
+  _place() {
+    const cam = this.camera;
+    const portrait = cam.aspect < 1;
+    const polar = this.view.tilt === 'top' ? 0.10 : (portrait ? 0.62 : 0.66);
+    cam.fov = portrait ? 38 : 32;
+    cam.updateProjectionMatrix();
+    const az = this.view.az;
+    const pts = [];
+    // fit the playing area (outer pieces) fully; the board rim may touch the screen edge
+    const hx = portrait ? 4 + PR + 0.12 : BW / 2 + 0.1, hz = portrait ? 4.5 + PR + 0.18 : BD / 2 + 0.1;
+    [[-hx, -hz], [hx, -hz], [-hx, hz], [hx, hz]].forEach(([x, z]) => { pts.push(new THREE.Vector3(x, TOP + PH, z)); pts.push(new THREE.Vector3(x, TOP, z)); });
+    const target = new THREE.Vector3(0, TOP, 0);
+    const margin = 0.965;
+    const fits = (dist, shift) => {
+      const t = target.clone(); t.z += shift * Math.cos(az); t.x += shift * Math.sin(az);
+      cam.position.set(t.x + Math.sin(az) * Math.sin(polar) * dist, t.y + Math.cos(polar) * dist, t.z + Math.cos(az) * Math.sin(polar) * dist);
+      cam.lookAt(t);
+      cam.updateMatrixWorld();
+      let minY = 9, maxY = -9, ok = true;
+      for (const p of pts) {
+        const v = p.clone().project(cam);
+        if (Math.abs(v.x) > margin) ok = false;
+        minY = Math.min(minY, v.y); maxY = Math.max(maxY, v.y);
+      }
+      if (maxY - minY > margin * 2) ok = false;
+      return { ok, minY, maxY };
+    };
+    let lo = 5, hi = 80;
+    for (let i = 0; i < 30; i++) { const mid = (lo + hi) / 2; if (fits(mid, 0).ok) hi = mid; else lo = mid; }
+    // center vertically
+    const r = fits(hi, 0);
+    let shift = 0;
+    const off = (r.maxY + r.minY) / 2;
+    // shift target along view-forward axis on the table to center the board
+    let s0 = -3, s1 = 3;
+    for (let i = 0; i < 24; i++) { const m = (s0 + s1) / 2; const q = fits(hi, m); if ((q.maxY + q.minY) / 2 > 0) s1 = m; else s0 = m; }
+    shift = (s0 + s1) / 2;
+    if (Math.abs(off) < 0.002) shift = 0;
+    fits(hi, shift);
+    this._dist = hi;
+    this.scene.fog.near = hi + 4; this.scene.fog.far = hi + 30;
+  }
+
+  _bindPointer() {
+    const el = this.renderer.domElement;
+    let down = null;
+    el.style.touchAction = 'none';
+    el.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+    el.addEventListener('pointerup', (e) => {
+      if (!down) return;
+      const dx = e.clientX - down.x, dy = e.clientY - down.y;
+      down = null;
+      if (dx * dx + dy * dy > 18 * 18) return;
+      const sq = this.pick(e.clientX, e.clientY);
+      if (sq >= 0) this.onPick(sq);
+    });
+  }
+
+  pick(cx, cy) {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const objs = [];
+    for (const g of this.pieces.values()) { objs.push(g.userData.body, g.userData.cap); }
+    const hits = this.raycaster.intersectObjects(objs, false);
+    if (hits.length) {
+      for (const [sq, g] of this.pieces) if (g.userData.body === hits[0].object || g.userData.cap === hits[0].object) return sq;
+    }
+    const pt = new THREE.Vector3();
+    if (!this.raycaster.ray.intersectPlane(this.plane, pt)) return -1;
+    const x = Math.round(pt.x + 4), row = Math.round(pt.z + 4.5);
+    const y = 9 - row;
+    if (x < 0 || x > 8 || y < 0 || y > 9) return -1;
+    if (Math.hypot(pt.x - (x - 4), pt.z - (row - 4.5)) > 0.62) return -1;
+    return y * 9 + x;
+  }
+
+  // screen position (css px, relative to canvas) of an intersection — used by tests
+  screenOf(sq) {
+    const v = sqToWorld(sq); v.y = TOP + PH;
+    v.project(this.camera);
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    return { x: rect.left + (v.x + 1) / 2 * rect.width, y: rect.top + (1 - v.y) / 2 * rect.height };
+  }
+
+  _loop(now) {
+    requestAnimationFrame(this._loop);
+    if (this.tweens.length) {
+      const list = this.tweens; this.tweens = [];
+      const keep = [];
+      for (const tw of list) {
+        const k = Math.min(1, (now - tw.t0) / (tw.dur * this.slow));
+        tw.step(Math.max(0, k));
+        if (k >= 1) tw.done(); else keep.push(tw);
+      }
+      this.tweens = keep.concat(this.tweens);
+      this.dirty = true;
+    }
+    if (this.checkGlow.visible) {
+      this.checkGlow.material.opacity = 0.65 + 0.35 * Math.sin(now / 180);
+      this.dirty = true;
+    }
+    if (!this.dirty) return;
+    this.dirty = false;
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  busy() { return this.tweens.length > 0; }
+}
+
+export function webglAvailable() {
+  try {
+    const c = document.createElement('canvas');
+    return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl')));
+  } catch (e) { return false; }
+}
