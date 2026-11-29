@@ -1,0 +1,78 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>紫微斗数</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="紫微斗数">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#14102a">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#14102a;color:#ece8f6;font-family:-apple-system,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;-webkit-text-size-adjust:100%}
+.wrap{max-width:720px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 14px) 8px calc(env(safe-area-inset-bottom) + 30px)}
+h1{font-size:24px;margin:6px 6px 12px;color:#f2d27a;letter-spacing:2px}
+.card{background:#211a3d;border-radius:16px;padding:14px;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap}
+.row>label.l{width:64px;color:#b9b0d6;font-size:15px}
+select,input[type=date]{font-size:16px;background:#2e2552;color:#fff;border:1px solid #463a78;border-radius:10px;padding:8px 6px;font-family:inherit}
+.seg{display:inline-flex;background:#2e2552;border-radius:10px;padding:3px}
+.seg input{display:none}.seg label{padding:7px 14px;border-radius:8px;font-size:15px;color:#b9b0d6}
+.seg input:checked+label{background:#6b4fd8;color:#fff}
+#y{width:96px}#m{width:72px}#d{width:80px}#t{flex:1;min-width:0}
+button#go{width:100%;margin-top:8px;font-size:18px;padding:12px;border:0;border-radius:12px;background:linear-gradient(90deg,#7b5cf0,#b04ad6);color:#fff;font-weight:600;font-family:inherit}
+#err{color:#ff7a7a;font-size:14px;margin-top:6px}
+.chk{font-size:15px;color:#b9b0d6}
+#chart{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,minmax(128px,auto));gap:2px;background:#463a78;border:2px solid #463a78;border-radius:10px;overflow:hidden}
+.cell{background:#1b1534;padding:3px 3px 2px;position:relative;display:flex;flex-direction:column;font-size:12px;min-width:0;cursor:pointer}
+.cell.cd{background:#22224a}.cell.cy{box-shadow:inset 0 0 0 2px #e0a93b}
+.cell.cm .pname{color:#ff8e8e}
+.stars{display:flex;flex-wrap:wrap;gap:1px 3px;line-height:1.25}
+.st{white-space:nowrap}
+.st.major{color:#ff9d6e;font-weight:700;font-size:13px}
+.st.good{color:#8fc7ff}.st.sha{color:#9a93b4}
+.br{font-style:normal;font-size:10px;color:#a79fc9;margin-left:1px;font-weight:400}
+.mu{display:inline-block;font-size:10px;line-height:13px;padding:0 2px;border-radius:3px;margin-left:1px;color:#fff;font-weight:700}
+.mu-禄{background:#2e9d5b}.mu-权{background:#7a4fd8}.mu-科{background:#2f7fd1}.mu-忌{background:#d24a4a}
+.adjs{display:flex;flex-wrap:wrap;gap:0 3px;margin-top:2px}
+.st.adj{color:#7d769a;font-size:10px}
+.foot{margin-top:auto;padding-top:2px}
+.lr{display:flex;justify-content:space-between;font-size:10px;color:#9089b0}
+.lr .dy{color:#8da2ff}.lr .ly{color:#e0a93b}
+.pnrow{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid #322a5a;margin-top:1px;padding-top:1px}
+.rng{font-size:9.5px;color:#9089b0;white-space:nowrap;letter-spacing:-.3px}.gz{font-size:11px;color:#c9c2e6;white-space:nowrap}
+.pname{font-size:13px;font-weight:700;color:#f2d27a;white-space:nowrap}
+.shen{font-size:10px;line-height:14px;background:#c0507a;color:#fff;border-radius:3px;padding:0 3px}
+.flags{display:flex;justify-content:flex-end;gap:2px;margin:-3px -3px 1px 0}.f{font-style:normal;font-size:10px;line-height:14px;padding:0 4px;border-radius:0 0 0 5px;color:#111;font-weight:600}
+.fd{background:#8da2ff}.fy{background:#e0a93b}
+.center{background:#211a3d;padding:8px;font-size:12.5px;line-height:1.6;display:flex;flex-direction:column;justify-content:center;text-align:center;color:#d6cff0}
+.ct{font-size:16px;color:#f2d27a;font-weight:700}
+.bz{font-size:15px;color:#fff;letter-spacing:1px}
+.sh .mu{margin:0 1px 0 4px}
+.now{margin-top:4px;color:#e0a93b}
+.legend{font-size:12px;color:#9089b0;margin:8px 4px;line-height:1.6}
+.pr{background:#211a3d;border-radius:14px;padding:12px 14px;margin:10px 0;line-height:1.75;font-size:15.5px}
+.pr h3{margin:0 0 6px;color:#f2d27a;font-size:18px}.pr h3 small{color:#9089b0;font-size:13px;font-weight:400}
+.pr h4{margin:10px 0 4px;color:#c9b8ff;font-size:16px}
+.pr p{margin:6px 0}.intro{color:#9f98c0;font-size:14px}
+.note{color:#a8a1c8;font-size:14px}.minp{font-size:14.5px}
+.tgood{color:#8fc7ff}.tsha{color:#c79a9a}
+.tag{font-size:12px;background:#c0507a;color:#fff;border-radius:4px;padding:1px 5px;vertical-align:middle}
+.ml{padding-left:4px;list-style:none;margin:4px 0}.ml li{margin:4px 0}.ml .mu{margin-right:4px}
+.disc{font-size:13px;color:#8a83a8;text-align:center;margin:18px 8px;line-height:1.6}
+.back{color:#b9b0d6;font-size:14px;text-decoration:none;margin-left:6px}
+</style></head><body><div class="wrap">
+<h1>紫微斗数 · 排盘解读</h1>
+<div class="card">
+ <div class="row"><label class="l">历法</label><span class="seg"><input type="radio" name="cal" id="c1" value="solar"><label for="c1">公历</label><input type="radio" name="cal" id="c2" value="lunar"><label for="c2">农历</label></span></div>
+ <div class="row"><label class="l">生日</label><select id="y"></select><select id="m"></select><select id="d"></select></div>
+ <div class="row" id="leapRow"><label class="l"></label><label class="chk"><input type="checkbox" id="leap"> 闰月</label></div>
+ <div class="row"><label class="l">时辰</label><select id="t"></select></div>
+ <div class="row"><label class="l">性别</label><span class="seg"><input type="radio" name="g" id="g1" value="男"><label for="g1">男</label><input type="radio" name="g" id="g2" value="女"><label for="g2">女</label></span></div>
+ <div class="row"><label class="l">看运日期</label><input type="date" id="when"></div>
+ <button id="go">排盘</button><div id="err"></div>
+</div>
+<div id="out" style="display:none">
+ <div id="chart"></div>
+ <div class="legend">点任意一宫可跳到它的解读。<span style="color:#ff9d6e">橙色</span>主星，<span style="color:#8fc7ff">蓝色</span>吉星，灰色煞星；小字为庙旺利平陷亮度。<b class="mu mu-禄">禄</b><b class="mu mu-权">权</b><b class="mu mu-科">科</b><b class="mu mu-忌">忌</b>为生年四化。<span style="color:#8da2ff">蓝底</span>格是当前大限，<span style="color:#e0a93b">金框</span>格是今年流年；每格底部“大X/年X”是该格在大限/流年里的宫位；粉色“身宫”标出身宫所在。</div>
+ <div id="reading"></div>
+</div>
+<div class="disc">排盘引擎：iztro 开源库。解读依据传统星曜含义编写，仅供参考和娱乐，人生还是靠自己把握。<br><a class="back" href="../">← 返回我的小工具</a></div>
+</div><script src="app.js"></script></body></html>

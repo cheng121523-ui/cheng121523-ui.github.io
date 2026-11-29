@@ -1,0 +1,13 @@
+{
+ "name": "紫微斗数",
+ "short_name": "紫微斗数",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#14102a",
+ "theme_color": "#14102a",
+ "icons": [
+  {"src": "apple-touch-icon.png","sizes": "180x180","type": "image/png"},
+  {"src": "icon-512.png","sizes": "512x512","type": "image/png"}
+ ]
+}
