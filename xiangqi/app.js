@@ -1,6 +1,6 @@
 // 中国象棋 v5 — 3D board (Three.js) + Pikafish AI + original game sounds/effects.
 // Rules/status/notation: engine.js (window.Xiangqi).
-import { Board3D, webglAvailable } from './board3d.js';
+import { Board3D, webglAvailable, PIECE_FONTS, setPieceFont } from './board3d.js';
 import { AI, LEVEL_CFG } from './ai.js';
 import { SFX } from './sfx.js';
 
@@ -105,7 +105,7 @@ function updateChrome(st) {
   // player cards: top = far side, bottom = near side
   const near = nearSide(), far = X.opp(near);
   const lvl = LEVEL_CFG[state.level].name;
-  const card = (el, av, nm, sub, side) => {
+  const card = (el, av, nm, sub, side, tray) => {
     const isAi = state.mode === 'ai' && side !== state.humanSide;
     av.className = 'avatar ' + (side === X.RED ? 'r' : 'b');
     av.textContent = side === X.RED ? '帅' : '将';
@@ -117,7 +117,8 @@ function updateChrome(st) {
     el.classList.toggle('thinking', isAi && busyAi);
     // captured: pieces this side has taken
     const taken = state.pos.hist.filter(h => h.cap && X.sideOf(h.cap) !== side).map(h => h.cap);
-    let html = taken.map(p => '<span class="cap ' + (X.sideOf(p) === X.RED ? 'r' : 'b') + '">' + X.charOf(p) + '</span>').join('');
+    tray.innerHTML = taken.length ? taken.map(p => '<span class="cap ' + (X.sideOf(p) === X.RED ? 'r' : 'b') + '">' + X.charOf(p) + '</span>').join('') : '<span class="none">吃子 —</span>';
+    let html = '';
     if (isAi && busyAi) html = '<span class="t">' + (ai.pfState === 'loading' && state.thinking ? aiStatusText() : (state.aiMoving ? '落子中' : '思考中') + '<i>.</i><i>.</i><i>.</i>') + '</span>' + html;
     else if (!html && myTurn && !(state.mode === 'ai' && isAi)) html = '<span class="t" style="color:#d8c4a4">轮到' + (state.mode === 'ai' ? '你' : sideName(side)) + '走棋</span>';
     // this side's latest move
@@ -125,8 +126,8 @@ function updateChrome(st) {
     if (mine && !(isAi && busyAi)) html += '<span class="plast">' + (html ? '　' : '') + '上一步 ' + mine + '</span>';
     sub.innerHTML = html;
   };
-  card($('plTop'), $('avTop'), $('nmTop'), $('subTop'), far);
-  card($('plBot'), $('avBot'), $('nmBot'), $('subBot'), near);
+  card($('plTop'), $('avTop'), $('nmTop'), $('subTop'), far, $('trayTop'));
+  card($('plBot'), $('avBot'), $('nmBot'), $('subBot'), near, $('trayBot'));
   tickClock();
 
   // settings sheet
@@ -206,11 +207,24 @@ function fxCheck(kingSq) {
 }
 function fxCapture(sq) {
   if (!settings.fx || !board) return;
-  const p = board.screenOf(sq), r = $('boardWrap').getBoundingClientRect();
+  const p = board.screenOf(sq), wrap = $('boardWrap'), r = wrap.getBoundingClientRect();
   const el = document.createElement('div'); el.className = 'fx-cap'; el.textContent = '吃';
-  el.style.left = (p.x - r.left) + 'px'; el.style.top = (p.y - r.top) + 'px';
+  // keep the pop on the board: never over the player plates or off the edges.
+  // The pop rises ~100px; near the top plate it drops down instead.
+  let x = p.x - r.left, y = p.y - r.top;
+  let lo = 0, hi = r.height;
+  [$('plTop'), $('plBot')].forEach(pl => {
+    if (!pl || pl.parentNode !== wrap) return;
+    const q = pl.getBoundingClientRect();
+    if (q.bottom - r.top < y) lo = Math.max(lo, q.bottom - r.top); else hi = Math.min(hi, q.top - r.top);
+  });
+  const H = 48, RISE = 104;
+  if (y - RISE - H < lo) { el.classList.add('dn'); y = Math.min(Math.max(y, lo + H - 20), hi - RISE - H); }
+  else y = Math.min(y, hi - H + 20);
+  x = Math.min(Math.max(x, H + 4), r.width - H - 4);
+  el.style.left = x + 'px'; el.style.top = y + 'px';
   const host = document.createElement('div'); host.className = 'fx'; host.appendChild(el);
-  $('boardWrap').appendChild(host); setTimeout(() => { if (!window.__xqFxHold) host.remove(); }, 1000);
+  wrap.appendChild(host); setTimeout(() => { if (!window.__xqFxHold) host.remove(); }, 1000);
 }
 function fxMate(sub) {
   return new Promise(res => {
@@ -304,7 +318,7 @@ async function maybeAi() {
   render({ noSync: true });
   const moves = state.pos.hist.map(h => X.iccs(h.m));
   const legal = new Set(state.pos.legalMoves().map(X.iccs));
-  const minDelay = new Promise(r => setTimeout(r, 450));
+  const minDelay = new Promise(r => setTimeout(r, window.__xqThinkMinMs || 450));   // test hook can hold the thinking state longer
   let res = null;
   try { res = await ai.think(state.rootFen, moves, state.level, legal); } catch (e) { res = null; }
   await minDelay;
@@ -489,7 +503,10 @@ function bindUi() {
 async function boot() {
   load();
   sfx.setEnabled(settings.sound);
-  try { const f = new FontFace('XQKai', 'url(fonts/xq.woff)'); document.fonts.add(f); await Promise.race([f.load(), new Promise(r => setTimeout(r, 2500))]); } catch (e) {}
+  // piece / board typeface. ?pf=twkai|wk|noto|msz picks one of the comparison fonts (fonts/cmp/)
+  const pfm = location.search.match(/[?&]pf=(\w+)/), pf = pfm && PIECE_FONTS[pfm[1]] ? pfm[1] : 'twkai';
+  setPieceFont(pf);
+  try { const f = new FontFace('XQKai', pfm ? `url(fonts/cmp/${pf}.woff)` : 'url(fonts/piece.woff)'); document.fonts.add(f); await Promise.race([f.load(), new Promise(r => setTimeout(r, 2500))]); } catch (e) {}
   if (!webglAvailable()) { fallback2d(); return; }
   bindUi();
   const tInit = performance.now();
@@ -527,7 +544,7 @@ function placeCards(lay) {
   if (top.parentNode !== wrap) { wrap.insertBefore(top, $('fx')); wrap.insertBefore(bot, $('fx')); }
   lay = lay || (board && board.layout);
   if (!lay) return;
-  const h = 56, gap = 6;
+  const h = top.offsetHeight || 70, gap = 8;
   const t = Math.max(6, Math.min(lay.top - h - gap, lay.H * 0.3));
   const b = Math.min(lay.H - h - 6, Math.max(lay.bottom + gap, lay.H * 0.62));
   top.style.top = Math.round(t) + 'px';
