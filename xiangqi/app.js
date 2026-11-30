@@ -13,7 +13,7 @@ const state = {
   pos: new X.Position(), rootFen: X.START_FEN,
   mode: 'pvp', level: 2, humanSide: X.RED, flipTurn: false,
   selected: -1, lastFrom: -1, lastTo: -1, notes: [],
-  thinking: false, resigned: 0, started: false, tilt: 'persp', token: 0,
+  thinking: false, aiMoving: false, resigned: 0, started: false, tilt: 'persp', token: 0,
   hint: null, hinting: false, shownOver: false,
   clock: { 1: 0, 2: 0 }, clockSide: 0, clockT0: 0
 };
@@ -89,8 +89,8 @@ function sideName(s) { return s === X.RED ? '红方' : '黑方'; }
 function updateChrome(st) {
   const status = $('status');
   status.className = 'status';
-  if (state.thinking) {
-    status.innerHTML = '<span class="think">' + aiStatusText() + '</span>';
+  if (state.thinking || state.aiMoving) {
+    status.innerHTML = '<span class="think">' + (state.aiMoving ? '电脑走棋…' : aiStatusText()) + '</span>';
   } else if (st.over) {
     status.className = 'status over';
     const w = st.winner === X.RED ? '红方胜' : '黑方胜';
@@ -111,17 +111,18 @@ function updateChrome(st) {
     av.textContent = side === X.RED ? '帅' : '将';
     nm.innerHTML = (state.mode === 'ai' ? (isAi ? '电脑' : '我') : sideName(side)) +
       '<em>' + (state.mode === 'ai' ? (isAi ? sideName(side) + ' · ' + lvl : sideName(side)) : (side === X.RED ? '先手' : '后手')) + '</em>';
-    const myTurn = !st.over && state.pos.side === side;
+    const busyAi = state.thinking || state.aiMoving;
+    const myTurn = !st.over && (state.aiMoving ? isAi : state.pos.side === side);
     el.classList.toggle('turn', myTurn);
-    el.classList.toggle('thinking', isAi && state.thinking);
+    el.classList.toggle('thinking', isAi && busyAi);
     // captured: pieces this side has taken
     const taken = state.pos.hist.filter(h => h.cap && X.sideOf(h.cap) !== side).map(h => h.cap);
     let html = taken.map(p => '<span class="cap ' + (X.sideOf(p) === X.RED ? 'r' : 'b') + '">' + X.charOf(p) + '</span>').join('');
-    if (isAi && state.thinking) html = '<span class="t">' + (ai.pfState === 'loading' ? aiStatusText() : '思考中<i>.</i><i>.</i><i>.</i>') + '</span>' + html;
+    if (isAi && busyAi) html = '<span class="t">' + (ai.pfState === 'loading' && state.thinking ? aiStatusText() : (state.aiMoving ? '落子中' : '思考中') + '<i>.</i><i>.</i><i>.</i>') + '</span>' + html;
     else if (!html && myTurn && !(state.mode === 'ai' && isAi)) html = '<span class="t" style="color:#d8c4a4">轮到' + (state.mode === 'ai' ? '你' : sideName(side)) + '走棋</span>';
     // this side's latest move
     const n = state.notes.length, mine = (n && X.opp(state.pos.side) === side) ? state.notes[n - 1] : '';
-    if (mine && !(isAi && state.thinking)) html += '<span class="plast">' + (html ? '　' : '') + '上一步 ' + mine + '</span>';
+    if (mine && !(isAi && busyAi)) html += '<span class="plast">' + (html ? '　' : '') + '上一步 ' + mine + '</span>';
     sub.innerHTML = html;
   };
   card($('plTop'), $('avTop'), $('nmTop'), $('subTop'), far);
@@ -142,12 +143,13 @@ function updateChrome(st) {
   $('optRuler').checked = settings.ruler; $('optThreat').checked = settings.threats;
   $('btnView').textContent = state.tilt === 'top' ? '切换立体' : '切换俯视';
   // action bar
-  const humanTurn = !st.over && !state.thinking && !(state.mode === 'ai' && state.pos.side !== state.humanSide);
-  $('btnUndo').disabled = state.thinking || state.pos.hist.length === 0;
+  const humanTurn = !st.over && !state.thinking && !state.aiMoving && !(state.mode === 'ai' && state.pos.side !== state.humanSide);
+  $('btnUndo').disabled = state.thinking || state.aiMoving || state.pos.hist.length === 0;
   $('btnHint').disabled = !humanTurn || state.hinting;
   const again = st.over;
   $('btnResign').classList.toggle('danger', !again); $('btnResign').classList.toggle('again', again);
   $('lblResign').textContent = again ? '再来一局' : '认输';
+  $('icFlag').style.display = again ? 'none' : ''; $('icAgain').style.display = again ? '' : 'none';
   $('btnResign').disabled = state.thinking && !again;
   // engine note
   let note = '';
@@ -208,7 +210,7 @@ function fxCapture(sq) {
   const el = document.createElement('div'); el.className = 'fx-cap'; el.textContent = '吃';
   el.style.left = (p.x - r.left) + 'px'; el.style.top = (p.y - r.top) + 'px';
   const host = document.createElement('div'); host.className = 'fx'; host.appendChild(el);
-  $('boardWrap').appendChild(host); setTimeout(() => { if (!window.__xqFxHold) host.remove(); }, 900);
+  $('boardWrap').appendChild(host); setTimeout(() => { if (!window.__xqFxHold) host.remove(); }, 1000);
 }
 function fxMate(sub) {
   return new Promise(res => {
@@ -277,6 +279,7 @@ async function applyMove(m, opts = {}) {
     });
     animating = false;
   } else if (!opts.instant) sfx.play(cap ? 'capture' : 'move');
+  state.aiMoving = false;
   render({ noSync: false });
   if (!opts.instant) {
     if (st.over) onGameOver(st);
@@ -309,7 +312,10 @@ async function maybeAi() {
   state.thinking = false;
   window.__xqLastAi = Object.assign({}, ai.lastInfo || {}, { move: res && res.move });
   const m = res && res.move ? X.parseIccs(res.move) : 0;
-  if (m && state.pos.isLegal(m)) applyMove(m, { preLift: window.__xqPreLiftMs || 320 }); else render();
+  if (m && state.pos.isLegal(m)) {
+    state.aiMoving = true;
+    applyMove(m, { preLift: window.__xqPreLiftMs || 320 }).finally(() => { state.aiMoving = false; updateChrome(gameOver()); });
+  } else render();
 }
 
 function selectOrMove(sq) {
@@ -358,7 +364,7 @@ function resetGame() {
   state.token++;
   state.pos = new X.Position(); state.rootFen = X.START_FEN;
   state.selected = -1; state.lastFrom = state.lastTo = -1; state.notes = [];
-  state.thinking = false; state.resigned = 0; state.started = false; state.hint = null; state.hinting = false; state.shownOver = false;
+  state.thinking = false; state.aiMoving = false; state.resigned = 0; state.started = false; state.hint = null; state.hinting = false; state.shownOver = false;
   state.clock = { 1: 0, 2: 0 }; state.clockSide = 0;
   $('result').classList.add('hidden'); hideToast();
 }
@@ -368,7 +374,7 @@ function newGame(force) {
 }
 
 function undo() {
-  if (state.thinking || animating) return;
+  if (state.thinking || state.aiMoving || animating) return;
   let n = 1;
   if (state.mode === 'ai' && state.pos.hist.length >= 2) n = 2;
   if (state.mode === 'ai' && state.pos.side === state.humanSide && state.pos.hist.length === 1) n = 1;

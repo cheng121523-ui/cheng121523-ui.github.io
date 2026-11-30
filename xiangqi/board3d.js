@@ -344,8 +344,9 @@ export class Board3D {
     this.threatRimMat = new THREE.MeshBasicMaterial({ color: 0xfff2e0, depthWrite: false });
     this.threatGeo = new THREE.CircleGeometry(0.11, 24).rotateX(-Math.PI / 2);
     this.threatRimGeo = new THREE.CircleGeometry(0.15, 24).rotateX(-Math.PI / 2);
-    this.chipGeo = new THREE.BoxGeometry(0.07, 0.035, 0.05);
-    this.chipMat = new THREE.MeshStandardMaterial({ color: 0xc89058, roughness: 0.7 });
+    this.chipGeo = new THREE.BoxGeometry(0.26, 0.1, 0.18);
+    this.chipMat = new THREE.MeshStandardMaterial({ color: 0xffd27a, roughness: 0.5, emissive: 0x7a4000 });
+    this.chipMat2 = new THREE.MeshStandardMaterial({ color: 0xc8301f, roughness: 0.6, emissive: 0x400800 });
     this.shake = null;
     this.fx = true;
     this._buildRuler();
@@ -435,7 +436,7 @@ export class Board3D {
     g.userData.lift = 0;
     let landed = false;
     return new Promise(res => {
-      this.tweens.push({ t0: performance.now(), dur: d, step: (k) => {
+      this.tweens.push({ t0: this._now(), dur: d, step: (k) => {
         const e = easeF(k);
         g.position.lerpVectors(a, b, e);
         g.position.y = TOP + (a.y - TOP) * (1 - e) + Math.sin(Math.PI * e) * hgt;
@@ -461,29 +462,38 @@ export class Board3D {
   // capture burst: wood chips + a shock ring
   _burst(at) {
     const chips = [];
-    for (let i = 0; i < 14; i++) {
-      const m = new THREE.Mesh(this.chipGeo, this.chipMat);
-      const ang = Math.random() * Math.PI * 2, sp = 1.2 + Math.random() * 1.6;
+    for (let i = 0; i < 18; i++) {
+      const m = new THREE.Mesh(this.chipGeo, i % 3 ? this.chipMat : this.chipMat2);
+      m.scale.setScalar(0.7 + Math.random() * 0.6);
+      const ang = (i / 18) * Math.PI * 2 + Math.random() * 0.3, sp = 0.9 + Math.random() * 1.1;
       m.position.set(at.x, TOP + PH * 0.6, at.z);
-      m.userData.v = new THREE.Vector3(Math.cos(ang) * sp, 2.2 + Math.random() * 1.6, Math.sin(ang) * sp);
+      m.userData.v = new THREE.Vector3(Math.cos(ang) * sp, 4.0 + Math.random() * 1.8, Math.sin(ang) * sp);
       m.userData.r = new THREE.Vector3(Math.random() * 9, Math.random() * 9, Math.random() * 9);
       this.fxGroup.add(m); chips.push(m);
     }
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 48).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.62, 48).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending }));
     ring.position.set(at.x, TOP + 0.01, at.z); this.fxGroup.add(ring);
+    if (!this.flashTex) {
+      const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+      const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,250,220,1)'); gr.addColorStop(0.35, 'rgba(255,180,60,.8)'); gr.addColorStop(1, 'rgba(255,90,0,0)');
+      x.fillStyle = gr; x.fillRect(0, 0, 64, 64); this.flashTex = new THREE.CanvasTexture(c);
+    }
+    const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flashTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    flash.position.set(at.x, TOP + PH + 0.3, at.z); flash.scale.setScalar(0.5); this.fxGroup.add(flash);
     let last = 0;
-    this.tweens.push({ t0: performance.now(), dur: 650, step: (k) => {
-      const dt = Math.max(0, k - last) * 0.65; last = k;
+    this.tweens.push({ t0: this._now(), dur: 900, step: (k) => {
+      const dt = Math.max(0, k - last) * 0.9; last = k;
       chips.forEach(m => {
-        m.userData.v.y -= 9.8 * dt;
+        m.userData.v.y -= 7.5 * dt;
         m.position.addScaledVector(m.userData.v, dt);
         if (m.position.y < TOP + 0.02) { m.position.y = TOP + 0.02; m.userData.v.multiplyScalar(0.4); m.userData.v.y = Math.abs(m.userData.v.y) * 0.3; }
         m.rotation.x += m.userData.r.x * dt; m.rotation.y += m.userData.r.y * dt;
-        m.scale.setScalar(Math.max(0.01, 1 - Math.max(0, k - 0.6) / 0.4));
+        if (k > 0.7) m.scale.multiplyScalar(0.9);
       });
       ring.scale.setScalar(1 + k * 2.2); ring.material.opacity = 0.9 * (1 - k);
-    }, done: () => { chips.forEach(m => this.fxGroup.remove(m)); this.fxGroup.remove(ring); ring.geometry.dispose(); ring.material.dispose(); } });
+      flash.scale.setScalar(0.5 + 2.6 * Math.min(1, k * 3)); flash.material.opacity = Math.max(0, 1 - k * 1.6);
+    }, done: () => { chips.forEach(m => this.fxGroup.remove(m)); this.fxGroup.remove(ring); this.fxGroup.remove(flash); flash.material.dispose(); ring.geometry.dispose(); ring.material.dispose(); } });
   }
 
   // expanding rings on a square (将军 shock wave)
@@ -494,47 +504,79 @@ export class Board3D {
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.52, 48).rotateX(-Math.PI / 2),
         new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
       ring.position.set(v.x, TOP + 0.012, v.z); this.fxGroup.add(ring);
-      const t0 = performance.now() + i * 220;
+      const t0 = this._now() + i * 220;
       this.tweens.push({ t0, dur: 800, step: (k) => { ring.scale.setScalar(1 + k * 3); ring.material.opacity = k <= 0 ? 0 : 0.95 * (1 - k); },
         done: () => { this.fxGroup.remove(ring); ring.geometry.dispose(); ring.material.dispose(); } });
     }
     this.dirty = true;
   }
 
-  shakeCam(amp = 0.06, ms = 260) { if (this.fx) { this.shake = { amp, t0: performance.now(), ms }; this.dirty = true; } }
+  shakeCam(amp = 0.06, ms = 260) { if (this.fx) { this.shake = { amp, t0: this._now(), ms }; this.dirty = true; } }
 
-  // 提示: arrow from -> to floating over the stones
+  // 提示: a thick gold arrow arcing over the stones (reads in 立体 even for 1-square moves),
+  // a pulsing ring on the target and a bobbing pin above it. Drawn on top of everything.
   setHint(from, to) {
+    const key = from + ':' + to + ':' + this.view.tilt + ':' + this.view.azTarget;
+    if (this._hintKey === key && this.hintMat) return;
     this.clearHint();
     if (from < 0 || to < 0) return;
+    this._hintKey = key;
     const a = sqToWorld(from), b = sqToWorld(to);
-    const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
-    const s0 = 0.12, L2 = L - 0.05, hw = 0.36, sw = 0.14, hl = Math.min(0.6, L2 * 0.5);
-    const sh = new THREE.Shape();
-    sh.moveTo(s0, -sw); sh.lineTo(L2 - hl, -sw); sh.lineTo(L2 - hl, -hw); sh.lineTo(L2, 0);
-    sh.lineTo(L2 - hl, hw); sh.lineTo(L2 - hl, sw); sh.lineTo(s0, sw); sh.closePath();
-    const geo = new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffc928, transparent: true, opacity: 0.92, depthTest: false, depthWrite: false });
-    const edgeMat = new THREE.MeshBasicMaterial({ color: 0x7a2a00, transparent: true, opacity: 0.85, depthTest: false, depthWrite: false });
-    const arrow = new THREE.Mesh(geo, mat); arrow.renderOrder = 41;
-    const edge = new THREE.Mesh(geo, edgeMat); edge.renderOrder = 40; edge.scale.set(1.0, 1, 1.35); edge.position.y = -0.002;
-    const grp = new THREE.Group(); grp.add(edge); grp.add(arrow);
-    grp.position.set(a.x, TOP + PH + 0.08, a.z);
-    grp.rotation.y = Math.atan2(-dz, dx);
-    this.hintGroup.add(grp);
-    // rings on both squares
-    [a, b].forEach((v, i) => {
-      const r = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.6, 48).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color: i ? 0x37e06a : 0xffc928, transparent: true, opacity: 0.95, depthWrite: false }));
-      r.position.set(v.x, TOP + 0.008, v.z); this.hintGroup.add(r);
-    });
-    this.hintMat = mat; this.hintT0 = performance.now();
+    const L = Math.hypot(b.x - a.x, b.z - a.z);
+    const y0 = TOP + PH + 0.12;
+    const top = this.view.tilt === 'top';
+    const lift = top ? 0.05 : 0.5 + 0.03 * Math.min(L, 5);
+    const p0 = new THREE.Vector3(a.x, y0, a.z), p2 = new THREE.Vector3(b.x, y0 + 0.05, b.z);
+    const p1 = new THREE.Vector3((a.x + b.x) / 2, y0 + lift, (a.z + b.z) / 2);
+    const dir = new THREE.Vector3().subVectors(p2, p0).normalize();
+    // stop the shaft before the head
+    const headLen = 0.62, headR = 0.36, tubeR = 0.11;
+    const curve = new THREE.QuadraticBezierCurve3(p0, p1, p2);
+    const pts = curve.getSpacedPoints(40);
+    let cut = pts.length - 1, acc = 0;
+    while (cut > 1 && acc < headLen * 0.85) { acc += pts[cut].distanceTo(pts[cut - 1]); cut--; }
+    const shaftCurve = new THREE.CatmullRomCurve3(pts.slice(0, cut + 1));
+    const tip = pts[pts.length - 1], base = pts[cut];
+    const tdir = new THREE.Vector3().subVectors(tip, base).normalize();
+    const mk = (color, grow, order) => {
+      const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1, depthTest: false, depthWrite: false });
+      const shaft = new THREE.Mesh(new THREE.TubeGeometry(shaftCurve, 32, tubeR + grow, 10, false), m);
+      // flat arrow head, turned toward the camera every frame (see _loop)
+      const g = grow * 2.2, sh = new THREE.Shape();
+      sh.moveTo(0, headLen + g); sh.lineTo(-(headR + g), -g * 0.6); sh.lineTo(headR + g, -g * 0.6); sh.closePath();
+      const head = new THREE.Mesh(new THREE.ShapeGeometry(sh), m);
+      head.material.side = THREE.DoubleSide;
+      head.position.copy(base);
+      this.hintHeads.push(head);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(tubeR + grow, 12, 8), m); cap.position.copy(p0);
+      [shaft, head, cap].forEach(o => { o.renderOrder = order; this.hintGroup.add(o); });
+      return m;
+    };
+    this.hintHeads = []; this.hintTip = { base: base.clone(), dir: tdir.clone() };
+    mk(0x3a1400, 0.045, 40);            // dark outline
+    const gold = mk(0xffc928, 0, 41);
+    // pulsing target ring (on top of everything) + pin above the target
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x3cff6e, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.66, 48).rotateX(-Math.PI / 2), ringMat);
+    ring.position.set(b.x, TOP + PH + 0.02, b.z); ring.renderOrder = 39; this.hintGroup.add(ring);
+    const ring2 = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.66, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffc928, transparent: true, opacity: 0.9, depthWrite: false }));
+    ring2.position.set(a.x, TOP + 0.01, a.z); this.hintGroup.add(ring2);
+    const pinMat = new THREE.MeshBasicMaterial({ color: 0x3cff6e, depthTest: false, depthWrite: false, transparent: true });
+    const pinO = new THREE.MeshBasicMaterial({ color: 0x0a3a14, depthTest: false, depthWrite: false, transparent: true });
+    const pin = new THREE.Group();
+    const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.66, 16), pinO); c1.rotation.x = Math.PI; c1.renderOrder = 42; c1.scale.setScalar(1.18);
+    const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.66, 16), pinMat); c2.rotation.x = Math.PI; c2.renderOrder = 43;
+    pin.add(c1); pin.add(c2); pin.position.set(b.x, TOP + PH + (top ? 0.4 : 1.0), b.z);
+    if (!top) this.hintGroup.add(pin);
+    this.hintMat = gold; this.hintRing = ring; this.hintRingMat = ringMat; this.hintPin = top ? null : pin; this.hintPinY = pin.position.y;
+    this.hintT0 = this._now();
     this.dirty = true;
   }
   clearHint() {
+    this._hintKey = null;
     if (!this.hintGroup.children.length) return;
     this.hintGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
-    this.hintGroup.clear(); this.hintMat = null; this.dirty = true;
+    this.hintGroup.clear(); this.hintMat = null; this.hintHeads = null; this.hintRing = null; this.hintPin = null; this.dirty = true;
   }
 
   // 刻度线: file numbers along both edges (red: 九…一 from red's left, black: 1…9 from red's left)
@@ -569,7 +611,7 @@ export class Board3D {
     victim.userData.ao.visible = false;
     const axis = new THREE.Vector3(dir.z, 0, -dir.x);
     const q0 = victim.quaternion.clone();
-    this.tweens.push({ t0: performance.now(), dur: 700, step: (k) => {
+    this.tweens.push({ t0: this._now(), dur: 700, step: (k) => {
       const e = easeOut(k);
       victim.position.lerpVectors(start, dest, e);
       victim.position.y = TOP + Math.sin(Math.PI * Math.min(1, k * 1.15)) * 0.9;
@@ -586,7 +628,7 @@ export class Board3D {
       if (g.userData.lift !== want) {
         const from = g.userData.lift || 0;
         g.userData.lift = want;
-        this.tweens.push({ t0: performance.now(), dur: 160, step: (k) => {
+        this.tweens.push({ t0: this._now(), dur: 160, step: (k) => {
           const y = from + (want - from) * easeOut(k);
           g.position.y = TOP + y;
           g.userData.ao.position.y = 0.004 - y;
@@ -642,7 +684,7 @@ export class Board3D {
     const from = this.view.az;
     const rots = [...this.pieces.values()].map(g => [g, g.rotation.y]);
     if (!animate) { this.view.az = target; rots.forEach(([g]) => g.rotation.y = target); this._place(); this.dirty = true; return; }
-    this.tweens.push({ t0: performance.now(), dur: 750, step: (k) => {
+    this.tweens.push({ t0: this._now(), dur: 750, step: (k) => {
       const e = ease(k);
       this.view.az = from + (target - from) * e;
       rots.forEach(([g, r0]) => g.rotation.y = r0 + (target - r0) * e);
@@ -812,8 +854,28 @@ export class Board3D {
     return { x: rect.left + (v.x + 1) / 2 * rect.width, y: rect.top + (1 - v.y) / 2 * rect.height };
   }
 
-  _loop(now) {
+  // test hook: while paused, move the virtual clock forward in 16 ms steps
+  advance(ms) {
+    this.pause();
+    for (let t = 0; t < ms; t += 16) { this._pausedTotal -= Math.min(16, ms - t); this._tick(this._now()); }
+    this.dirty = true;
+  }
+  _tick(now) {
+    if (this.tweens.length) {
+      const list = this.tweens; this.tweens = [];
+      const keep = [];
+      for (const tw of list) {
+        const k = Math.min(1, (now - tw.t0) / (tw.dur * this.slow));
+        tw.step(Math.max(0, k));
+        if (k >= 1) tw.done(); else keep.push(tw);
+      }
+      this.tweens = keep.concat(this.tweens);
+      this.dirty = true;
+    }
+  }
+  _loop() {
     requestAnimationFrame(this._loop);
+    const now = this._now();
     if (this.tweens.length) {
       const list = this.tweens; this.tweens = [];
       const keep = [];
@@ -829,7 +891,21 @@ export class Board3D {
       this.checkGlow.material.opacity = 0.65 + 0.35 * Math.sin(now / 180);
       this.dirty = true;
     }
-    if (this.hintMat) { this.hintMat.opacity = 0.7 + 0.28 * Math.sin((now - this.hintT0) / 160); this.dirty = true; }
+    if (this.hintMat) {
+      const t = (now - this.hintT0) / 1000;
+      this.hintMat.opacity = 0.85 + 0.15 * Math.sin(t * 6);
+      if (this.hintRing) { const k = (t * 1.2) % 1; this.hintRing.scale.setScalar(0.8 + 0.5 * k); this.hintRingMat.opacity = 1 - 0.4 * k; }
+      if (this.hintPin) this.hintPin.position.y = this.hintPinY + 0.18 * Math.abs(Math.sin(t * 4));
+      if (this.hintHeads && this.hintHeads.length) {
+        const cam = this.hintGroup.worldToLocal(this.camera.position.clone());
+        const T = this.hintTip.dir, v = cam.sub(this.hintTip.base).normalize();
+        const n = v.sub(T.clone().multiplyScalar(v.dot(T))); if (n.lengthSq() < 1e-6) n.set(0, 1, 0); n.normalize();
+        const X = new THREE.Vector3().crossVectors(T, n);
+        const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, T, n));
+        this.hintHeads.forEach(h => h.quaternion.copy(q));
+      }
+      this.dirty = true;
+    }
     if (!this.dirty && !this.shake) return;
     this.dirty = false;
     for (const l of this.rulerGroup.children) l.rotation.y = this.view.az;
@@ -848,6 +924,9 @@ export class Board3D {
   }
 
   busy() { return this.tweens.length > 0; }
+  _now() { return (this._pausedAt != null ? this._pausedAt : performance.now()) - (this._pausedTotal || 0); }
+  pause() { if (this._pausedAt == null) { this._pausedAt = performance.now(); this._pausedTotal = this._pausedTotal || 0; } }
+  resume() { if (this._pausedAt != null) { this._pausedTotal = (this._pausedTotal || 0) + performance.now() - this._pausedAt; this._pausedAt = null; this.dirty = true; } }
 }
 
 export function webglAvailable() {
