@@ -142,6 +142,27 @@ function isAttacked(board, sq, bySide, rk, bk) {
   return false;
 }
 
+// Pieces of `side` that hang: attacked and undefended, or attacked by a cheaper piece (pins ignored).
+function threatened(board, side) {
+  var VAL = [0, 100, 2, 2, 4, 9, 4.5, 1], out = [], sq, i, p, q, minAtt, defended, v;
+  for (sq = 0; sq < 90; sq++) {
+    p = board[sq];
+    if (!p || sideOf(p) !== side || typeOf(p) === K) continue;
+    minAtt = 999; defended = false;
+    for (i = 0; i < 90; i++) {
+      q = board[i];
+      if (!q || i === sq) continue;
+      if (sideOf(q) !== side) { if (attacksFrom(board, i, sq)) minAtt = Math.min(minAtt, VAL[typeOf(q)]); }
+      else if (!defended && attacksFrom(board, i, sq)) defended = true;
+    }
+    if (minAtt === 999) continue;
+    v = VAL[typeOf(p)];
+    if (typeOf(p) === P && ((side === RED && sqY(sq) >= 5) || (side === BLACK && sqY(sq) <= 4))) v = 2;
+    if ((!defended && minAtt < 100) || minAtt < v) out.push(sq);
+  }
+  return out;
+}
+
 function computeHash(board, side) {
   var h = 0, i, p;
   for (i = 0; i < 90; i++) {
@@ -817,7 +838,7 @@ return {
   idx: idx, sqX: sqX, sqY: sqY, inBoard: inBoard, inPalace: inPalace,
   opp: opp, packMove: packMove, mvFrom: mvFrom, mvTo: mvTo,
   iccs: iccs, parseIccs: parseIccs,
-  Position: Position,
+  Position: Position, threatened: threatened,
   evaluate: evaluate,
   chooseMove: chooseMove,
   perft: perft,

@@ -1,5 +1,5 @@
-var C='象棋-v4';
-var FILES=['./','index.html','engine.js','app.js','board3d.js','ai.js','jsworker.js','app2d.js',
+var C='象棋-v5';
+var FILES=['./','index.html','engine.js','app.js','board3d.js','ai.js','sfx.js','sfx/select.mp3','sfx/move.mp3','sfx/capture.mp3','sfx/check.mp3','sfx/mate.mp3','sfx/win.mp3','sfx/lose.mp3','sfx/hint.mp3','sfx/start.mp3','jsworker.js','app2d.js',
 'vendor/three.module.min.js','vendor/RoundedBoxGeometry.js','vendor/RoomEnvironment.js','fonts/xq.woff',
 'engine/worker.js','engine/pikafish.js','engine/pikafish.wasm','engine/pikafish-nosimd.js','engine/pikafish-nosimd.wasm',
 'manifest.webmanifest','apple-touch-icon.png','icon-512.png'];

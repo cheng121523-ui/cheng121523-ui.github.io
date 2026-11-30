@@ -115,6 +115,16 @@ export class AI {
     return new Promise(res => { this.jsWait.set(id, res); this.jsw.postMessage({ id, fen, moves, level }); });
   }
 
+  // 提示: best move for the side to move. Pikafish if it is already loaded, otherwise the built-in engine (in a worker).
+  async hint(rootFen, moves, legalSet) {
+    const fenBoard = rootFen.split(' ').slice(0, 2).join(' ');
+    if (this.pfState === 'ready') {
+      try { const r = await this.pikafish(fenBoard, moves, 'movetime 900', 1); if (legalSet.has(r.best)) return r.best; } catch (e) {}
+    }
+    const r = await this.js(rootFen, moves, 'fallback');
+    return r && r.move;
+  }
+
   // returns {move: iccs, engine, ms, depth}
   async think(rootFen, moves, level, legalSet) {
     const cfg = LEVEL_CFG[level] || LEVEL_CFG[2];

@@ -16,125 +16,222 @@
 @font-face{font-family:"XQKai";src:url(fonts/xq.woff) format("woff");font-display:swap}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
-html,body{height:100%;background:#140b06;color:#f3e6d0;overflow:hidden;
+:root{--gold:#e8c57a;--ink:#f3e6d0;--red:#c0281c;--kai:"XQKai","Kaiti SC","STKaiti","KaiTi",serif}
+html,body{height:100%;background:#120a05;color:var(--ink);overflow:hidden;
   font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
   touch-action:manipulation;-webkit-text-size-adjust:100%;user-select:none;-webkit-user-select:none}
-.app{height:100%;height:100dvh;display:flex;flex-direction:column;
-  background:radial-gradient(ellipse at 50% 40%,#2a170c 0%,#140b06 70%);
-  padding:calc(4px + env(safe-area-inset-top,0px)) 8px calc(6px + env(safe-area-inset-bottom,0px));}
-.panel{display:contents}
-header{display:flex;align-items:center;justify-content:space-between;flex-shrink:0;min-height:34px;padding:0 2px}
-h1{font-family:"XQKai","Kaiti SC","STKaiti",serif;font-size:22px;color:#e8c57a;letter-spacing:5px;font-weight:700;
-  text-shadow:0 1px 0 #000}
-.hbtns{display:flex;gap:2px}
-.iconbtn{background:rgba(255,255,255,.04);border:1px solid rgba(232,197,122,.25);border-radius:8px;color:#e8c57a;font-size:13px;
-  padding:5px 8px;line-height:1;cursor:pointer;font-family:inherit}
-.status{flex-shrink:0;text-align:center;font-size:16px;min-height:26px;line-height:26px;color:#f3e6d0;font-weight:700}
-.status.check{color:#ff6b5a;font-weight:800}
-.status.over{color:#e8c57a}
-.modes,.opts,.controls{display:flex;gap:6px;flex-shrink:0;justify-content:center;flex-wrap:wrap}
-.modes{margin:2px 0}
-.opts{margin:2px 0}
-button.tab,button.seg,button.act{appearance:none;border:1px solid #7a4d2a;background:linear-gradient(#45291a,#331d11);color:#f3e6d0;
-  border-radius:10px;padding:6px 10px;font-size:14px;font-family:inherit;cursor:pointer;min-height:34px;line-height:1.2}
-button.tab.on,button.seg.on{background:linear-gradient(#a32222,#7d1616);border-color:#d5554a;color:#fff}
-button.act{flex:1;min-width:0}
-button.act.primary{background:linear-gradient(#7a3418,#5e2410);border-color:#c47a3a;color:#ffe7c2}
-button.act.danger{background:linear-gradient(#561a1a,#401212);border-color:#a33;color:#ffd0c8}
-button:disabled{opacity:.45}
-.flip-row{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;color:#d8c4a4;padding:4px 0}
-.flip-row input{width:16px;height:16px}
-.enote{flex-shrink:0;text-align:center;font-size:11px;color:#a8916e;min-height:14px;line-height:14px}
-.captured{flex-shrink:0;display:flex;align-items:center;justify-content:center;gap:2px;overflow:hidden;min-height:22px}
-.captured span{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;
-  font-family:"XQKai","Kaiti SC",serif;font-size:13px;background:radial-gradient(#f2dcb0,#d6b37c);border:1px solid #8a5a32;font-weight:700;line-height:1;box-shadow:0 1px 2px #000}
-.captured span.r{color:#a8121a}
-.captured span.b{color:#1b1612}
-.board-wrap{flex:1 1 auto;min-height:0;position:relative;margin:0 -8px;overflow:hidden}
+.app{height:100%;height:100dvh;display:flex;flex-direction:column;background:#140b06;
+  padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+/* top bar */
+.topbar{flex-shrink:0;display:flex;align-items:center;gap:6px;height:46px;padding:0 10px;
+  background:linear-gradient(#3a2010,#24140a);border-bottom:1px solid rgba(232,197,122,.25);box-shadow:0 2px 8px rgba(0,0,0,.5);z-index:3}
+.topbar h1{font-family:var(--kai);font-size:20px;color:var(--gold);letter-spacing:3px;font-weight:700;text-shadow:0 1px 0 #000;white-space:nowrap}
+.status{flex:1;min-width:0;text-align:center;font-size:15px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status.check{color:#ff6b5a}
+.status.over{color:var(--gold)}
+.think{color:var(--gold)}
+.ibtn{appearance:none;border:1px solid rgba(232,197,122,.35);background:rgba(0,0,0,.25);color:var(--gold);border-radius:9px;height:32px;min-width:34px;
+  padding:0 8px;font-size:13px;font-family:inherit;display:inline-flex;align-items:center;justify-content:center;gap:4px;cursor:pointer}
+.ibtn svg{width:18px;height:18px}
+/* board area (3D table fills it; player cards float on the table) */
+.board-wrap{flex:1 1 auto;min-height:0;position:relative;overflow:hidden}
 .board-wrap canvas.gl{display:block;position:absolute;inset:0;touch-action:none}
 #board{display:block;margin:auto;touch-action:none;max-width:100%;max-height:100%}
 .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#c9ad7f;font-size:15px;letter-spacing:2px}
-.moves{flex:1 0 34px;max-height:none;margin-top:6px;background:rgba(0,0,0,.22);border-radius:10px;overflow-y:auto;-webkit-overflow-scrolling:touch;font-size:12px;line-height:1.6;color:#cbb896;padding:2px 4px;text-align:center}
-.overlay{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;pointer-events:none}
-.banner{background:rgba(26,14,8,.86);color:#e8c57a;font-family:"XQKai","Kaiti SC",serif;font-size:32px;font-weight:800;letter-spacing:6px;
-  padding:14px 26px;border-radius:14px;border:1px solid #e8c57a;text-align:center;line-height:1.4;box-shadow:0 6px 30px #000}
-.banner small{display:block;font-size:15px;letter-spacing:2px;color:#f3e6d0;font-weight:600;margin-top:4px;font-family:-apple-system,"PingFang SC",sans-serif}
+.player{position:absolute;left:8px;right:8px;padding-right:14px;z-index:4;display:flex;align-items:center;gap:9px;padding:6px 10px 6px 6px;border-radius:30px;
+  background:linear-gradient(90deg,rgba(20,10,4,.78),rgba(20,10,4,.45) 70%,rgba(20,10,4,0));pointer-events:none;transition:box-shadow .25s}
+.player.top{top:8px}.player.bot{top:auto;bottom:8px}
+.avatar{position:relative;flex-shrink:0;width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-family:var(--kai);font-size:25px;font-weight:700;line-height:1;background:radial-gradient(circle at 40% 35%,#f6e2b8,#d9b47a 70%,#a87a44);
+  border:2px solid #7a4a22;box-shadow:0 2px 6px rgba(0,0,0,.6),inset 0 0 0 3px rgba(122,74,34,.35)}
+.avatar.r{color:#b3140c}.avatar.b{color:#1c140e}
+.player.turn .avatar{border-color:#ffd36a;box-shadow:0 0 0 3px rgba(255,211,106,.35),0 0 16px rgba(255,200,80,.75)}
+.player.thinking .avatar::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:3px solid transparent;border-top-color:#ffd36a;border-right-color:#ffd36a;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.pinfo{min-width:0;display:flex;flex-direction:column;gap:3px}
+.pname{font-size:14px;font-weight:700;color:var(--ink);text-shadow:0 1px 2px #000;white-space:nowrap}
+.pname em{font-style:normal;font-weight:600;color:var(--gold);font-size:12px;margin-left:5px}
+.psub{display:flex;align-items:center;gap:2px;min-height:18px;flex-wrap:nowrap;overflow:hidden}
+.psub .t{font-size:12px;color:#ffd36a;white-space:nowrap}
+.psub .t i{font-style:normal;animation:blink 1.2s infinite}
+.psub .t i:nth-child(2){animation-delay:.2s}.psub .t i:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,100%{opacity:.2}50%{opacity:1}}
+.pclock{margin-left:auto;flex-shrink:0;text-align:right;font-size:11px;color:#b89c72;line-height:1.3;text-shadow:0 1px 2px #000}
+.pclock b{display:block;font-size:17px;color:var(--ink);font-variant-numeric:tabular-nums;font-weight:700}
+.player.turn .pclock b{color:#ffd36a}
+.plast{font-size:12px;color:#d8c4a4;white-space:nowrap}
+.cap{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;flex-shrink:0;
+  font-family:var(--kai);font-size:12px;font-weight:700;line-height:1;background:radial-gradient(#f2dcb0,#d6b37c);border:1px solid #8a5a32;box-shadow:0 1px 2px #000}
+.cap.r{color:#a8121a}.cap.b{color:#1b1612}
+/* action bar */
+.actionbar{flex-shrink:0;display:flex;justify-content:space-around;align-items:stretch;gap:4px;padding:6px 6px 8px;
+  background:linear-gradient(#2a170c,#1a0e07);border-top:1px solid rgba(232,197,122,.25);box-shadow:0 -2px 10px rgba(0,0,0,.5);z-index:3}
+.abtn{appearance:none;flex:1;max-width:120px;border:0;background:none;color:var(--ink);font-family:inherit;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;padding:2px 0}
+.abtn .ic{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 45% 35%,#7a4422,#4a2612 70%);border:2px solid #b07a3e;box-shadow:0 3px 6px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,230,180,.25)}
+.abtn .ic svg{width:24px;height:24px;fill:none;stroke:#ffe2a8;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.abtn.hint .ic{background:radial-gradient(circle at 45% 35%,#c08a1c,#8a5a08 70%);border-color:#ffd36a}
+.abtn.danger .ic{background:radial-gradient(circle at 45% 35%,#9a2a1e,#5e130c 70%);border-color:#d96a4a}
+.abtn.again .ic{background:radial-gradient(circle at 45% 35%,#2f8a3a,#145a20 70%);border-color:#7fe08a}
+.abtn:disabled{opacity:.4}
+.abtn:active .ic{transform:scale(.94)}
+/* desktop side panel (moves) */
+.side{display:none}
+.moves{overflow-y:auto;-webkit-overflow-scrolling:touch;font-size:14px;line-height:1.8;color:#cbb896}
+.moves .mv{display:flex;gap:8px}.moves .mv b{color:#8f7a5a;font-weight:500;min-width:26px;text-align:right}
+.moves .mv span{min-width:76px}
+.enote{font-size:12px;color:#a8916e;text-align:center}
+/* effects */
+.fx{position:absolute;inset:0;z-index:6;pointer-events:none;overflow:hidden}
+.fx-check{display:flex;align-items:center;justify-content:center}
+.fx-check .flash{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(255,40,20,.0) 30%,rgba(200,0,0,.45) 100%);animation:redflash 1.1s ease-out forwards}
+.fx-check .word{position:relative;display:flex;gap:6px;animation:slam .9s cubic-bezier(.2,1.6,.4,1) forwards}
+.fx-check .word span{font-family:var(--kai);font-size:86px;font-weight:700;color:#ffefe0;line-height:1;
+  -webkit-text-stroke:3px #a00d06;text-shadow:0 0 18px rgba(255,60,20,.9),0 4px 0 #5a0500,0 8px 22px #000;animation:fade 1.25s forwards}
+@keyframes slam{0%{transform:scale(2.6);opacity:0}35%{transform:scale(.92);opacity:1}55%{transform:scale(1.04) rotate(-2deg)}70%{transform:scale(1) rotate(1deg)}100%{transform:scale(1)}}
+@keyframes fade{0%,70%{opacity:1}100%{opacity:0}}
+@keyframes redflash{0%{opacity:0}15%{opacity:1}100%{opacity:0}}
+.fx-cap{position:absolute;font-family:var(--kai);font-size:40px;font-weight:700;color:#fff3d6;-webkit-text-stroke:2px #8a1a00;
+  text-shadow:0 0 12px rgba(255,140,40,.9),0 3px 6px #000;transform:translate(-50%,-50%);animation:cappop .8s ease-out forwards}
+@keyframes cappop{0%{transform:translate(-50%,-30%) scale(.3);opacity:0}25%{transform:translate(-50%,-80%) scale(1.25);opacity:1}100%{transform:translate(-50%,-150%) scale(1);opacity:0}}
+.fx-mate{background:rgba(0,0,0,0);animation:dim 2.6s forwards;display:flex;align-items:center;justify-content:center}
+@keyframes dim{0%{background:rgba(0,0,0,0)}10%{background:rgba(0,0,0,.55)}85%{background:rgba(0,0,0,.55)}100%{background:rgba(0,0,0,.25)}}
+.fx-mate .slash{position:absolute;left:-20%;right:-20%;top:50%;height:10px;border-radius:10px;transform-origin:center;
+  background:linear-gradient(90deg,rgba(255,255,255,0),#fff 40%,#ffe9b0 55%,rgba(255,200,80,0));box-shadow:0 0 22px 6px rgba(255,210,120,.8);opacity:0}
+.fx-mate .s1{transform:rotate(-28deg) scaleX(0);animation:slash1 .5s .05s ease-out forwards}
+.fx-mate .s2{transform:rotate(24deg) scaleX(0);animation:slash2 .5s .28s ease-out forwards}
+@keyframes slash1{0%{transform:rotate(-28deg) scaleX(0);opacity:1}60%{transform:rotate(-28deg) scaleX(1);opacity:1}100%{transform:rotate(-28deg) scaleX(1);opacity:0}}
+@keyframes slash2{0%{transform:rotate(24deg) scaleX(0);opacity:1}60%{transform:rotate(24deg) scaleX(1);opacity:1}100%{transform:rotate(24deg) scaleX(1);opacity:0}}
+.fx-mate .ink{position:absolute;width:260px;height:260px;border-radius:50%;opacity:0;
+  background:radial-gradient(circle at 50% 50%,rgba(150,8,4,.95) 0 38%,rgba(150,8,4,.0) 39%),radial-gradient(circle at 78% 30%,rgba(150,8,4,.9) 0 9%,transparent 10%),radial-gradient(circle at 20% 70%,rgba(150,8,4,.9) 0 7%,transparent 8%),radial-gradient(circle at 70% 80%,rgba(150,8,4,.85) 0 5%,transparent 6%),radial-gradient(circle at 25% 22%,rgba(150,8,4,.85) 0 5%,transparent 6%);
+  animation:ink .5s .5s cubic-bezier(.2,1.4,.4,1) forwards}
+@keyframes ink{0%{transform:scale(.2);opacity:0}100%{transform:scale(1);opacity:1}}
+.fx-mate .seal{position:relative;display:flex;gap:4px;padding:10px 14px;border:5px double #ffe3b0;border-radius:10px;opacity:0;
+  background:rgba(120,6,2,.55);animation:seal .7s .55s cubic-bezier(.2,1.8,.4,1) forwards,shake .4s .75s}
+.fx-mate .seal span{font-family:var(--kai);font-size:84px;font-weight:700;line-height:1;color:#fff4e0;text-shadow:0 0 14px rgba(255,200,120,.8),0 4px 0 #400}
+@keyframes seal{0%{transform:scale(3) rotate(-12deg);opacity:0}100%{transform:scale(1) rotate(-6deg);opacity:1}}
+@keyframes shake{0%,100%{translate:0 0}20%{translate:-6px 3px}40%{translate:5px -4px}60%{translate:-4px 2px}80%{translate:3px -2px}}
+.fx-mate .sub{position:absolute;top:calc(50% + 86px);font-size:18px;font-weight:800;color:var(--gold);letter-spacing:4px;opacity:0;animation:fadein .4s 1s forwards;text-shadow:0 2px 4px #000}
+@keyframes fadein{to{opacity:1}}
+.toast{position:absolute;left:50%;top:58px;transform:translateX(-50%);z-index:7;background:rgba(20,10,4,.88);border:1px solid rgba(232,197,122,.5);
+  color:var(--ink);font-size:14px;padding:7px 14px;border-radius:18px;white-space:nowrap;pointer-events:none;animation:fadein .15s forwards}
+/* sheets / dialogs */
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:20;padding:20px}
 .modal.hidden{display:none}
-.dialog{background:#2a1a10;border:1px solid #8a5a32;border-radius:16px;padding:20px 18px;max-width:320px;width:100%;color:#f3e6d0}
+.dialog{background:linear-gradient(#3a2212,#26160b);border:2px solid #9a6a3a;border-radius:18px;padding:20px 18px;max-width:330px;width:100%;color:var(--ink);box-shadow:0 10px 40px #000}
 .dialog p{font-size:16px;line-height:1.5;margin-bottom:16px;text-align:center}
-.dialog .row{display:flex;gap:8px}
-.think{color:#e8c57a}
-/* phones: board right under the status, controls and options below it, move list fills the rest */
-@media not all and (min-width:820px) and (min-aspect-ratio:1/1){
-  header{order:0} .status{order:1} #capTop{order:2} .board-wrap{order:3} #capBot{order:4}
-  .controls{order:5;margin-top:4px} .modes{order:6;margin-top:10px} #optsAi,#optsPvp{order:7} .enote{order:8} .moves{order:9}
-}
+.dialog .row{display:flex;gap:10px}
+.btn{appearance:none;flex:1;border:1px solid #8a5a32;background:linear-gradient(#4a2c18,#341d0f);color:var(--ink);border-radius:12px;min-height:42px;font-size:15px;font-family:inherit;cursor:pointer;padding:0 10px}
+.btn.primary{background:linear-gradient(#b4321e,#7d160c);border-color:#e0705a;color:#fff}
+.btn.gold{background:linear-gradient(#c8902a,#8a5a10);border-color:#ffd36a;color:#fff8e6}
+.result .title{font-family:var(--kai);font-size:54px;font-weight:700;text-align:center;line-height:1.1;margin:2px 0 4px;letter-spacing:8px}
+.result .title.win{color:#ffd36a;text-shadow:0 0 18px rgba(255,200,80,.6)}
+.result .title.lose{color:#c9b8a0}
+.result .why{text-align:center;color:#d8c4a4;margin-bottom:16px;font-size:15px}
+.sheet{position:fixed;inset:0;z-index:15;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}
+.sheet .panel{width:100%;max-width:520px;max-height:88%;overflow-y:auto;-webkit-overflow-scrolling:touch;background:linear-gradient(#36200f,#22130a);
+  border:1px solid #8a5a32;border-bottom:0;border-radius:20px 20px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom,0px));box-shadow:0 -8px 30px #000}
+.sheet h2{font-family:var(--kai);color:var(--gold);font-size:22px;text-align:center;letter-spacing:4px;margin-bottom:8px}
+.sheet h3{font-size:13px;color:#b89c72;font-weight:600;margin:12px 2px 6px}
+.seg{display:flex;background:rgba(0,0,0,.3);border:1px solid #6a4426;border-radius:11px;padding:3px;gap:3px}
+.seg button{appearance:none;flex:1;border:0;background:none;color:#d8c4a4;font-size:14px;font-family:inherit;min-height:34px;border-radius:8px;cursor:pointer}
+.seg button.on{background:linear-gradient(#b4321e,#7d160c);color:#fff;box-shadow:0 1px 3px #000}
+.srow{display:flex;align-items:center;justify-content:space-between;min-height:44px;border-bottom:1px solid rgba(232,197,122,.12);font-size:15px}
+.srow small{display:block;color:#a8916e;font-size:11px;margin-top:1px}
+.sw{position:relative;width:50px;height:30px;flex-shrink:0}
+.sw input{opacity:0;position:absolute;inset:0;margin:0;cursor:pointer;z-index:1}
+.sw span{position:absolute;inset:0;border-radius:15px;background:#4a3424;border:1px solid #6a4a30;transition:.2s}
+.sw span::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#e9dcc6;transition:.2s;box-shadow:0 1px 3px #000}
+.sw input:checked+span{background:#2f9a44;border-color:#5fd070}
+.sw input:checked+span::after{left:23px}
+.sheet .moves{max-height:160px;background:rgba(0,0,0,.25);border-radius:10px;padding:6px 10px;margin-top:4px}
+.sheet .btns{display:flex;gap:10px;margin-top:14px}
 /* desktop / landscape: board left, panel right */
 @media (min-width:820px) and (min-aspect-ratio:1/1){
-  .app{display:grid;grid-template-columns:1fr 340px;grid-template-rows:auto 1fr;padding:14px;column-gap:16px;row-gap:8px}
-  .board-wrap{grid-column:1;grid-row:1 / span 2;margin:0;border-radius:14px}
-  .panel{display:flex;flex-direction:column;gap:8px;min-height:0}
-  #panelTop{grid-column:2;grid-row:1;padding-top:8px}
-  #panelBot{grid-column:2;grid-row:2}
-  .panel .moves{max-height:none;flex:1;text-align:left;font-size:14px;background:rgba(0,0,0,.25);border-radius:10px;padding:8px 10px}
-  .status{font-size:22px;min-height:34px;line-height:34px}
-  h1{font-size:30px}
-  button.tab,button.seg,button.act{font-size:16px;min-height:42px;padding:8px 14px}
-  .iconbtn{font-size:15px;padding:7px 10px}
-  .enote{font-size:13px}
-  .captured span{width:26px;height:26px;font-size:17px}
+  .app{display:grid;grid-template-columns:1fr 340px;grid-template-rows:auto 1fr auto;padding:0}
+  .topbar{grid-column:1 / span 2}
+  .board-wrap{grid-column:1;grid-row:2 / span 2}
+  .side{display:flex;flex-direction:column;gap:10px;grid-column:2;grid-row:2;padding:12px;min-height:0;background:#1c1008;border-left:1px solid rgba(232,197,122,.2)}
+  .side h3{font-size:14px;color:#b89c72;font-weight:600}
+  .side .moves{flex:1;background:rgba(0,0,0,.25);border-radius:10px;padding:8px 12px}
+  .actionbar{grid-column:2;grid-row:3;border-left:1px solid rgba(232,197,122,.2)}
+  .side .player{position:relative;left:auto;right:auto;top:auto;bottom:auto;border-radius:14px;background:rgba(0,0,0,.3);border:1px solid rgba(232,197,122,.18);padding:8px 10px;pointer-events:auto}
+  .side .psub{flex-wrap:wrap}
+  .status{font-size:18px}
 }
 </style>
 </head>
 <body>
 <div class="app" id="app">
-  <div class="panel" id="panelTop">
-  <header>
+  <header class="topbar">
     <h1>中国象棋</h1>
-    <div class="hbtns">
-      <button class="iconbtn" id="btnView" title="切换视角">切换俯视</button>
-      <button class="iconbtn" id="btnSound" title="声音">音效关</button>
-    </div>
+    <div class="status" id="status">红方走棋</div>
+    <button class="ibtn" id="btnView" title="切换视角">切换俯视</button>
   </header>
-  <div class="status" id="status">红方走棋</div>
-  <div class="modes">
-    <button class="tab on" data-mode="pvp" id="tabPvp">双人对战</button>
-    <button class="tab" data-mode="ai" id="tabAi">人机对战</button>
-  </div>
-  <div class="opts" id="optsAi" hidden>
-    <button class="seg" data-level="1">简单</button>
-    <button class="seg on" data-level="2">中等</button>
-    <button class="seg" data-level="3">困难</button>
-    <button class="seg on" data-side="1" id="sideRed">我执红</button>
-    <button class="seg" data-side="2" id="sideBlack">我执黑</button>
-  </div>
-  <div class="opts" id="optsPvp">
-    <label class="flip-row"><input type="checkbox" id="flipTurn">轮流翻转棋盘</label>
-  </div>
-  <div class="enote" id="engineNote"></div>
-  <div class="captured" id="capTop"></div>
-  </div>
   <div class="board-wrap" id="boardWrap">
     <div class="loading" id="loading">棋盘摆放中…</div>
-    <div class="overlay" id="overlay" hidden><div class="banner" id="banner"></div></div>
+    <div class="player top" id="plTop"><div class="avatar b" id="avTop">将</div><div class="pinfo"><div class="pname" id="nmTop">黑方</div><div class="psub" id="subTop"></div></div><div class="pclock" id="clkTop"></div></div>
+    <div class="player bot" id="plBot"><div class="avatar r" id="avBot">帅</div><div class="pinfo"><div class="pname" id="nmBot">红方</div><div class="psub" id="subBot"></div></div><div class="pclock" id="clkBot"></div></div>
+    <div class="fx" id="fx"></div>
   </div>
-  <div class="panel" id="panelBot">
-  <div class="captured" id="capBot"></div>
-  <div class="controls">
-    <button class="act primary" id="btnNew">开始新局</button>
-    <button class="act" id="btnUndo">悔棋</button>
-    <button class="act danger" id="btnResign">认输</button>
-  </div>
-  <div class="moves" id="moves"></div>
+  <aside class="side" id="side">
+    <div class="enote" id="engineNote"></div>
+    <h3>棋谱</h3>
+    <div class="moves" id="moves"></div>
+  </aside>
+  <nav class="actionbar" id="actionbar">
+    <button class="abtn" id="btnUndo"><span class="ic"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></span>悔棋</button>
+    <button class="abtn hint" id="btnHint"><span class="ic"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg></span>提示</button>
+    <button class="abtn danger" id="btnResign"><span class="ic"><svg viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg></span><b id="lblResign" style="font-weight:400">认输</b></button>
+    <button class="abtn" id="btnSettings"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>设置</button>
+  </nav>
+</div>
+
+<div class="sheet" id="settings" hidden>
+  <div class="panel">
+    <h2>对局设置</h2>
+    <h3>模式</h3>
+    <div class="seg" id="segMode"><button data-mode="pvp" id="tabPvp">双人对战</button><button data-mode="ai" id="tabAi">人机对战</button></div>
+    <div id="optsAi">
+      <h3>电脑难度</h3>
+      <div class="seg" id="segLevel"><button data-level="1">简单</button><button data-level="2">中等</button><button data-level="3">困难</button></div>
+      <h3>执子</h3>
+      <div class="seg"><button data-side="1" id="sideRed">我执红（先走）</button><button data-side="2" id="sideBlack">我执黑</button></div>
+    </div>
+    <div id="optsPvp">
+      <div class="srow"><div>轮流翻转棋盘<small>每步后把走棋方转到下方</small></div><label class="sw"><input type="checkbox" id="flipTurn"><span></span></label></div>
+    </div>
+    <h3>显示与声音</h3>
+    <div class="srow"><div>音效<small>落子、吃子、将军语音</small></div><label class="sw"><input type="checkbox" id="optSound"><span></span></label></div>
+    <div class="srow"><div>显示走子提示<small>选中棋子后标出可走位置</small></div><label class="sw"><input type="checkbox" id="optHints"><span></span></label></div>
+    <div class="srow"><div>显示吃子/将军动画</div><label class="sw"><input type="checkbox" id="optFx"><span></span></label></div>
+    <div class="srow"><div>显示棋盘刻度线<small>棋盘边上的路数</small></div><label class="sw"><input type="checkbox" id="optRuler"><span></span></label></div>
+    <div class="srow"><div>危险提示<small>红点标出可能被吃的己方棋子</small></div><label class="sw"><input type="checkbox" id="optThreat"><span></span></label></div>
+    <h3>视角</h3>
+    <div class="seg" id="segTilt"><button data-tilt="persp">立体</button><button data-tilt="top">俯视</button></div>
+    <h3>棋谱</h3>
+    <div class="moves" id="moves2"></div>
+    <div class="enote" id="engineNote2" style="margin-top:8px"></div>
+    <div class="btns"><button class="btn primary" id="btnNew">开始新局</button><button class="btn" id="btnCloseSettings">返回对局</button></div>
   </div>
 </div>
+
 <div class="modal hidden" id="modal">
   <div class="dialog">
     <p id="modalText"></p>
     <div class="row">
-      <button class="act" id="modalNo">取消</button>
-      <button class="act primary" id="modalYes">确定</button>
+      <button class="btn" id="modalNo">取消</button>
+      <button class="btn primary" id="modalYes">确定</button>
+    </div>
+  </div>
+</div>
+<div class="modal hidden" id="result">
+  <div class="dialog result">
+    <div class="title" id="resTitle">胜利</div>
+    <div class="why" id="resWhy">绝杀</div>
+    <div class="row">
+      <button class="btn" id="resView">看棋盘</button>
+      <button class="btn gold" id="resAgain">再来一局</button>
     </div>
   </div>
 </div>

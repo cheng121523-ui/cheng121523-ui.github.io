@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from './vendor/RoundedBoxGeometry.js';
 import { RoomEnvironment } from './vendor/RoomEnvironment.js';
 
 const CELL = 1;
-const MARGIN = 0.82;               // board edge beyond outer lines
+const MARGIN = 1.12;               // board edge beyond outer lines (room for the file numbers)
 const BW = 8 + MARGIN * 2;         // board width  (x)
 const BD = 9 + MARGIN * 2;         // board depth  (z)
 const BT = 0.62;                   // board thickness (top surface height above table)
@@ -220,6 +220,8 @@ export class Board3D {
     this.container = container;
     this.onPick = opts.onPick || (() => {});
     this.onFit = opts.onFit || null;
+    this.slackUse = opts.slack;
+    this.onLayout = opts.onLayout || null;
     const mobile = Math.min(screen.width, screen.height) < 700;
     this.mobile = mobile;
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!opts.preserve });
@@ -334,6 +336,19 @@ export class Board3D {
     this.checkGlow.visible = false; scene.add(this.checkGlow);
     this.selGlow = new THREE.Mesh(this.glowGeo, new THREE.MeshBasicMaterial({ map: this.selTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     this.selGlow.visible = false; scene.add(this.selGlow);
+    // effects / hint arrow / file numbers / threat dots
+    this.fxGroup = new THREE.Group(); scene.add(this.fxGroup);
+    this.hintGroup = new THREE.Group(); scene.add(this.hintGroup);
+    this.rulerGroup = new THREE.Group(); scene.add(this.rulerGroup);
+    this.threatMat = new THREE.MeshBasicMaterial({ color: 0xff2414, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
+    this.threatRimMat = new THREE.MeshBasicMaterial({ color: 0xfff2e0, depthWrite: false });
+    this.threatGeo = new THREE.CircleGeometry(0.11, 24).rotateX(-Math.PI / 2);
+    this.threatRimGeo = new THREE.CircleGeometry(0.15, 24).rotateX(-Math.PI / 2);
+    this.chipGeo = new THREE.BoxGeometry(0.07, 0.035, 0.05);
+    this.chipMat = new THREE.MeshStandardMaterial({ color: 0xc89058, roughness: 0.7 });
+    this.shake = null;
+    this.fx = true;
+    this._buildRuler();
 
     this.pieces = new Map();   // sq -> {group, p}
     this.tweens = [];
@@ -398,7 +413,9 @@ export class Board3D {
   }
 
   // Animate a move already decided by the rules engine; captured piece is knocked off the board.
-  animateMove(from, to, dur = 340) {
+  // o: { onHit(): attacker touches the victim, onLand(): piece lands, fx: capture effects }
+  // Capture styles per piece: 车 dashes in low and fast, 炮 leaps high over the screen, 马 hops.
+  animateMove(from, to, dur = 340, o = {}) {
     const g = this.pieces.get(from);
     if (!g) return Promise.resolve();
     const victim = this.pieces.get(to);
@@ -407,21 +424,139 @@ export class Board3D {
     const a = g.position.clone(); a.y = TOP + (g.userData.lift || 0);
     const b = sqToWorld(to);
     const dist = a.distanceTo(b);
-    const hgt = 0.35 + Math.min(0.6, dist * 0.08);
+    const typ = typeOf(g.userData.p);
+    const fx = o.fx !== false && this.fx;
+    let hgt = 0.35 + Math.min(0.6, dist * 0.08), d = dur + dist * 18, easeF = ease, hitAt = 0.72;
+    if (victim && fx) {
+      if (typ === 5) { hgt = 0.12; d = 260 + dist * 22; easeF = (k) => k * k * (2.2 - 1.2 * k); hitAt = 0.82; }      // 车: dash
+      else if (typ === 6) { hgt = 1.5 + Math.min(0.8, dist * 0.1); d = 520 + dist * 20; hitAt = 0.86; }              // 炮: leap
+      else if (typ === 4) { hgt = 0.75; d = 380; }                                                                     // 马: hop
+    }
     g.userData.lift = 0;
+    let landed = false;
     return new Promise(res => {
-      this.tweens.push({ t0: performance.now(), dur: dur + dist * 18, step: (k) => {
-        const e = ease(k);
+      this.tweens.push({ t0: performance.now(), dur: d, step: (k) => {
+        const e = easeF(k);
         g.position.lerpVectors(a, b, e);
         g.position.y = TOP + (a.y - TOP) * (1 - e) + Math.sin(Math.PI * e) * hgt;
+        // 车 leans into the dash, 炮 spins a little in the air
+        if (victim && fx && typ === 5) g.rotation.x = Math.sin(Math.PI * k) * 0.25 * Math.sign(b.z - a.z || 1);
         g.userData.ao.material = this.aoMat;
         g.userData.ao.position.y = 0.004 - (g.position.y - TOP);
         g.userData.ao.scale.setScalar(1 + (g.position.y - TOP) * 0.8);
-        if (victim && k > 0.72 && !victim.userData.hit) { victim.userData.hit = true; this._knock(victim, b, a); }
-      }, done: () => { g.position.copy(b); g.userData.ao.position.y = 0.004; g.userData.ao.scale.setScalar(1); res(); } });
+        if (victim && k > hitAt && !victim.userData.hit) {
+          victim.userData.hit = true; this._knock(victim, b, a);
+          if (o.onHit) o.onHit();
+          if (fx) { this._burst(b); this.shakeCam(typ === 6 ? 0.09 : 0.06, 260); }
+        }
+      }, done: () => {
+        g.position.copy(b); g.rotation.x = 0; g.userData.ao.position.y = 0.004; g.userData.ao.scale.setScalar(1);
+        if (!landed) { landed = true; if (o.onLand) o.onLand(); }
+        res();
+      } });
       this.dirty = true;
     });
   }
+
+  // capture burst: wood chips + a shock ring
+  _burst(at) {
+    const chips = [];
+    for (let i = 0; i < 14; i++) {
+      const m = new THREE.Mesh(this.chipGeo, this.chipMat);
+      const ang = Math.random() * Math.PI * 2, sp = 1.2 + Math.random() * 1.6;
+      m.position.set(at.x, TOP + PH * 0.6, at.z);
+      m.userData.v = new THREE.Vector3(Math.cos(ang) * sp, 2.2 + Math.random() * 1.6, Math.sin(ang) * sp);
+      m.userData.r = new THREE.Vector3(Math.random() * 9, Math.random() * 9, Math.random() * 9);
+      this.fxGroup.add(m); chips.push(m);
+    }
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 48).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }));
+    ring.position.set(at.x, TOP + 0.01, at.z); this.fxGroup.add(ring);
+    let last = 0;
+    this.tweens.push({ t0: performance.now(), dur: 650, step: (k) => {
+      const dt = Math.max(0, k - last) * 0.65; last = k;
+      chips.forEach(m => {
+        m.userData.v.y -= 9.8 * dt;
+        m.position.addScaledVector(m.userData.v, dt);
+        if (m.position.y < TOP + 0.02) { m.position.y = TOP + 0.02; m.userData.v.multiplyScalar(0.4); m.userData.v.y = Math.abs(m.userData.v.y) * 0.3; }
+        m.rotation.x += m.userData.r.x * dt; m.rotation.y += m.userData.r.y * dt;
+        m.scale.setScalar(Math.max(0.01, 1 - Math.max(0, k - 0.6) / 0.4));
+      });
+      ring.scale.setScalar(1 + k * 2.2); ring.material.opacity = 0.9 * (1 - k);
+    }, done: () => { chips.forEach(m => this.fxGroup.remove(m)); this.fxGroup.remove(ring); ring.geometry.dispose(); ring.material.dispose(); } });
+  }
+
+  // expanding rings on a square (将军 shock wave)
+  pulseAt(sq, color = 0xff3020, n = 2) {
+    if (!this.fx) return;
+    const v = sqToWorld(sq);
+    for (let i = 0; i < n; i++) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.52, 48).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+      ring.position.set(v.x, TOP + 0.012, v.z); this.fxGroup.add(ring);
+      const t0 = performance.now() + i * 220;
+      this.tweens.push({ t0, dur: 800, step: (k) => { ring.scale.setScalar(1 + k * 3); ring.material.opacity = k <= 0 ? 0 : 0.95 * (1 - k); },
+        done: () => { this.fxGroup.remove(ring); ring.geometry.dispose(); ring.material.dispose(); } });
+    }
+    this.dirty = true;
+  }
+
+  shakeCam(amp = 0.06, ms = 260) { if (this.fx) { this.shake = { amp, t0: performance.now(), ms }; this.dirty = true; } }
+
+  // 提示: arrow from -> to floating over the stones
+  setHint(from, to) {
+    this.clearHint();
+    if (from < 0 || to < 0) return;
+    const a = sqToWorld(from), b = sqToWorld(to);
+    const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
+    const s0 = 0.12, L2 = L - 0.05, hw = 0.36, sw = 0.14, hl = Math.min(0.6, L2 * 0.5);
+    const sh = new THREE.Shape();
+    sh.moveTo(s0, -sw); sh.lineTo(L2 - hl, -sw); sh.lineTo(L2 - hl, -hw); sh.lineTo(L2, 0);
+    sh.lineTo(L2 - hl, hw); sh.lineTo(L2 - hl, sw); sh.lineTo(s0, sw); sh.closePath();
+    const geo = new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffc928, transparent: true, opacity: 0.92, depthTest: false, depthWrite: false });
+    const edgeMat = new THREE.MeshBasicMaterial({ color: 0x7a2a00, transparent: true, opacity: 0.85, depthTest: false, depthWrite: false });
+    const arrow = new THREE.Mesh(geo, mat); arrow.renderOrder = 41;
+    const edge = new THREE.Mesh(geo, edgeMat); edge.renderOrder = 40; edge.scale.set(1.0, 1, 1.35); edge.position.y = -0.002;
+    const grp = new THREE.Group(); grp.add(edge); grp.add(arrow);
+    grp.position.set(a.x, TOP + PH + 0.08, a.z);
+    grp.rotation.y = Math.atan2(-dz, dx);
+    this.hintGroup.add(grp);
+    // rings on both squares
+    [a, b].forEach((v, i) => {
+      const r = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.6, 48).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: i ? 0x37e06a : 0xffc928, transparent: true, opacity: 0.95, depthWrite: false }));
+      r.position.set(v.x, TOP + 0.008, v.z); this.hintGroup.add(r);
+    });
+    this.hintMat = mat; this.hintT0 = performance.now();
+    this.dirty = true;
+  }
+  clearHint() {
+    if (!this.hintGroup.children.length) return;
+    this.hintGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    this.hintGroup.clear(); this.hintMat = null; this.dirty = true;
+  }
+
+  // 刻度线: file numbers along both edges (red: 九…一 from red's left, black: 1…9 from red's left)
+  _buildRuler() {
+    const RED_N = ['九', '八', '七', '六', '五', '四', '三', '二', '一'];
+    const mk = (txt, color) => {
+      const c = document.createElement('canvas'); c.width = c.height = 96;
+      const g = c.getContext('2d');
+      g.font = (/[0-9]/.test(txt) ? '700 70px Georgia,serif' : '700 72px ' + KAI);
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color;
+      g.fillText(txt, 48, 52);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0.92, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+      return m;
+    };
+    for (let x = 0; x < 9; x++) {
+      const r = mk(RED_N[x], '#7a1206'); r.position.set(x - 4, TOP + 0.009, 4.5 + 0.68); this.rulerGroup.add(r);
+      const b = mk(String(x + 1), '#2a1608'); b.position.set(x - 4, TOP + 0.009, -4.5 - 0.68); this.rulerGroup.add(b);
+    }
+  }
+  setRuler(on) { this.rulerGroup.visible = !!on; this.dirty = true; }
 
   _knock(victim, at, fromPos) {
     const dir = new THREE.Vector3().subVectors(at, fromPos); dir.y = 0;
@@ -488,6 +623,12 @@ export class Board3D {
       const v = sqToWorld(m.lastFrom);
       const r = new THREE.Mesh(this.fromGeo, this.lastRingMat); r.position.set(v.x, TOP + 0.005, v.z); grp.add(r);
     }
+    const sg = Math.cos(this.view.azTarget) >= 0 ? 1 : -1;
+    (m.threats || []).forEach(sq => {
+      const v = sqToWorld(sq);
+      const rim = new THREE.Mesh(this.threatRimGeo, this.threatRimMat); rim.position.set(v.x + 0.3 * sg, TOP + PH + 0.01, v.z - 0.3 * sg); rim.renderOrder = 5; grp.add(rim);
+      const d = new THREE.Mesh(this.threatGeo, this.threatMat); d.position.set(v.x + 0.3 * sg, TOP + PH + 0.014, v.z - 0.3 * sg); d.renderOrder = 6; grp.add(d);
+    });
     if (m.check >= 0) { const v = sqToWorld(m.check); this.checkGlow.position.set(v.x, TOP + 0.004, v.z); this.checkGlow.visible = true; }
     else this.checkGlow.visible = false;
     this.dirty = true;
@@ -541,7 +682,7 @@ export class Board3D {
       const hfov = (top ? 40 : (ov.hfov || 32)) * Math.PI / 180;
       cam.fov = 2 * Math.atan(Math.tan(hfov / 2) / cam.aspect) * 180 / Math.PI;
     } else cam.fov = top ? 34 : (ov.fov || 34);
-    const slackUse = ov.slack != null ? ov.slack : 0.55;
+    const slackUse = ov.slack != null ? ov.slack : (this.slackUse != null ? this.slackUse : 0.55);
     cam.updateProjectionMatrix();
     const az = this.view.az;
     const sgn = Math.cos(az) >= 0 ? 1 : -1;     // near side z sign
@@ -549,6 +690,8 @@ export class Board3D {
     // all intersections + full near/far pieces must be on screen; the board rim may be cropped at the sides
     const hx = 4 + PR + 0.08, hzF = 4.5 + PR + 0.1, hzN = 4.5 + PR + 0.1;
     [[-hx, -hzF * sgn], [hx, -hzF * sgn], [-hx, hzN * sgn], [hx, hzN * sgn]].forEach(([x, z]) => { pts.push(new THREE.Vector3(x, TOP + PH + 0.3, z)); pts.push(new THREE.Vector3(x, TOP, z)); });
+    // the file numbers (刻度线) along both edges must stay in view
+    pts.push(new THREE.Vector3(0, TOP, (BD / 2 - 0.02)), new THREE.Vector3(0, TOP, -(BD / 2 - 0.02)));
     // the near board edge (its thickness) should be visible too
     pts.push(new THREE.Vector3(0, 0.0, (BD / 2 + 0.05) * sgn));
     const target = new THREE.Vector3(0, TOP, 0);
@@ -602,6 +745,18 @@ export class Board3D {
       this.onFit(Math.ceil(need));
       this._lastNeed = need;
     } else if (this.onFit) this.onFit(0);
+    // tell the app where the board sits on screen (player plates hug it)
+    if (this.onLayout) {
+      const H = this.container.clientHeight, W = this.container.clientWidth;
+      let t = 1e9, b = -1e9, l = 1e9, r = -1e9;
+      for (const [x, y, z] of [[-BW / 2, TOP, -BD / 2], [BW / 2, TOP, -BD / 2], [-BW / 2, TOP, BD / 2], [BW / 2, TOP, BD / 2], [-BW / 2, 0, BD / 2], [BW / 2, 0, BD / 2]]) {
+        const v = new THREE.Vector3(x, y, z).project(cam);
+        const px = (v.x + 1) / 2 * W, py = (1 - v.y) / 2 * H;
+        t = Math.min(t, py); b = Math.max(b, py); l = Math.min(l, px); r = Math.max(r, px);
+      }
+      this.layout = { top: t, bottom: b, left: l, right: r, W, H };
+      this.onLayout(this.layout);
+    }
     this.scene.fog.near = hi + 3; this.scene.fog.far = hi + 22;
   }
   _lerp(a, b, t) { return a + (b - a) * t; }
@@ -674,9 +829,22 @@ export class Board3D {
       this.checkGlow.material.opacity = 0.65 + 0.35 * Math.sin(now / 180);
       this.dirty = true;
     }
-    if (!this.dirty) return;
+    if (this.hintMat) { this.hintMat.opacity = 0.7 + 0.28 * Math.sin((now - this.hintT0) / 160); this.dirty = true; }
+    if (!this.dirty && !this.shake) return;
     this.dirty = false;
+    for (const l of this.rulerGroup.children) l.rotation.y = this.view.az;
+    let off = null;
+    if (this.shake) {
+      const k = (now - this.shake.t0) / this.shake.ms;
+      if (k >= 1) this.shake = null;
+      else {
+        const a = this.shake.amp * (1 - k);
+        off = new THREE.Vector3((Math.random() - 0.5) * 2 * a, (Math.random() - 0.5) * a, (Math.random() - 0.5) * 2 * a);
+        this.camera.position.add(off);
+      }
+    }
     this.renderer.render(this.scene, this.camera);
+    if (off) this.camera.position.sub(off);
   }
 
   busy() { return this.tweens.length > 0; }
