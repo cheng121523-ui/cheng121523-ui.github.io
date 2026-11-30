@@ -93,7 +93,7 @@ function updateChrome(st) {
   $('sideBlack').classList.toggle('on', state.humanSide === X.BLACK);
   $('flipTurn').checked = state.flipTurn;
   $('btnSound').textContent = state.sound ? '音效开' : '音效关';
-  $('btnView').textContent = state.tilt === 'top' ? '俯视' : '立体';
+  $('btnView').textContent = state.tilt === 'top' ? '切换立体' : '切换俯视';
   $('btnUndo').disabled = state.thinking || state.pos.hist.length === 0;
   $('btnResign').disabled = state.thinking || st.over;
   // engine note
@@ -330,7 +330,7 @@ async function boot() {
   bindUi();
   const tInit = performance.now();
   try {
-    board = new Board3D($('boardWrap'), { onPick: selectOrMove, tilt: state.tilt, preserve: /[?&]shot=1/.test(location.search) });
+    board = new Board3D($('boardWrap'), { onFit: fitWrap, onPick: selectOrMove, tilt: state.tilt, preserve: /[?&]shot=1/.test(location.search) });
   } catch (e) { console.error(e); fallback2d(); return; }
   window.__xqInitMs = Math.round(performance.now() - tInit);
   $('loading').hidden = true;
@@ -347,6 +347,19 @@ async function boot() {
     setHumanSide: (s) => { state.humanSide = s; render(); },
     screenOf: (sq) => board.screenOf(sq), busy: () => animating || state.thinking || board.busy()
   };
+}
+
+// Portrait phones: shrink the board area to what the 3D view needs, so the board isn't lost in empty table.
+function fitWrap(px) {
+  // phones: give the 3D board exactly the height it needs for the current width (no empty table)
+  const wrap = $('boardWrap');
+  const desktop = window.matchMedia('(min-width:820px) and (min-aspect-ratio:1/1)').matches;
+  let want = '';
+  if (!desktop && px) want = '0 0 ' + Math.round(Math.max(220, Math.min(px, window.innerHeight * 0.66))) + 'px';
+  if (wrap.style.flex === want) return;
+  const cur = parseFloat((wrap.style.flex || '').split(' ')[2]) || 0;
+  const nxt = parseFloat(want.split(' ')[2]) || 0;
+  if (!want || !cur || Math.abs(cur - nxt) > 6) { wrap.style.flex = want; wrap.style.maxHeight = ''; }
 }
 
 function fallback2d() {

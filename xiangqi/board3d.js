@@ -7,10 +7,10 @@ const CELL = 1;
 const MARGIN = 0.82;               // board edge beyond outer lines
 const BW = 8 + MARGIN * 2;         // board width  (x)
 const BD = 9 + MARGIN * 2;         // board depth  (z)
-const BT = 0.36;                   // board thickness
+const BT = 0.62;                   // board thickness (top surface height above table)
 const TOP = BT;                    // board top y
-const PR = 0.445;                  // piece radius
-const PH = 0.27;                   // piece height
+const PR = 0.45;                   // piece radius
+const PH = 0.40;                   // piece height (chunky stone)
 const KAI = '"XQKai","Kaiti SC","STKaiti","KaiTi","Noto Serif CJK SC","Songti SC",serif';
 
 const RED_INK = '#9e0f14';
@@ -158,7 +158,7 @@ function tableTexture(renderer) {
 
 // piece top: boxwood face, engraved ring + character in red / black ink.
 let pieceGrain = null;
-function pieceTopTexture(renderer, side, typ, S) {
+function pieceTopTexture(renderer, side, typ, S, stretch = 1) {
   if (!pieceGrain) pieceGrain = woodCanvas(512, 512, { light: [232, 196, 140], dark: [190, 138, 76], rings: 9, turb: 3, seed: 23, sx: 0.006, sy: 0.03 });
   const c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d');
@@ -180,12 +180,17 @@ function pieceTopTexture(renderer, side, typ, S) {
   // character
   const ch = CHARS[side][typ];
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = `${Math.round(R * 1.28)}px ${KAI}`;
+  // Characters are drawn taller along the view direction (anamorphic) so that, seen from the
+  // low 3D camera, they look normally proportioned on the flat cap.
+  const fsz = Math.round(R * (stretch > 1.05 ? 1.16 : 1.28));
+  g.font = `${fsz}px ${KAI}`;
   const cy = R * 1.0;
-  g.fillStyle = 'rgba(255,246,222,0.75)'; g.fillText(ch, R + R * 0.018, cy + R * 0.024);
+  g.save(); g.translate(R, cy); g.scale(1, stretch);
+  g.fillStyle = 'rgba(255,246,222,0.75)'; g.fillText(ch, R * 0.018, R * 0.024 / stretch);
   g.lineJoin = 'round';
-  g.strokeStyle = ink; g.lineWidth = R * 0.02; g.strokeText(ch, R, cy);
-  g.fillStyle = ink; g.fillText(ch, R, cy);
+  g.strokeStyle = ink; g.lineWidth = R * 0.02; g.strokeText(ch, 0, 0);
+  g.fillStyle = ink; g.fillText(ch, 0, 0);
+  g.restore();
   // bump (recessed ink)
   const bc = document.createElement('canvas'); bc.width = bc.height = S / 2;
   const b = bc.getContext('2d');
@@ -193,7 +198,8 @@ function pieceTopTexture(renderer, side, typ, S) {
   b.scale(0.5, 0.5);
   b.strokeStyle = '#000'; b.lineWidth = R * 0.045; b.beginPath(); b.arc(R, R, ringR, 0, Math.PI * 2); b.stroke();
   b.textAlign = 'center'; b.textBaseline = 'middle'; b.font = g.font; b.lineJoin = 'round';
-  b.fillStyle = '#000'; b.strokeStyle = '#000'; b.lineWidth = R * 0.05; b.strokeText(ch, R, cy); b.fillText(ch, R, cy);
+  b.translate(R, cy); b.scale(1, stretch);
+  b.fillStyle = '#000'; b.strokeStyle = '#000'; b.lineWidth = R * 0.03; b.strokeText(ch, 0, 0); b.fillText(ch, 0, 0);
   return { map: texFrom(c, renderer), bump: texFrom(bc, renderer, false) };
 }
 
@@ -213,6 +219,7 @@ export class Board3D {
   constructor(container, opts = {}) {
     this.container = container;
     this.onPick = opts.onPick || (() => {});
+    this.onFit = opts.onFit || null;
     const mobile = Math.min(screen.width, screen.height) < 700;
     this.mobile = mobile;
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!opts.preserve });
@@ -262,12 +269,12 @@ export class Board3D {
     const sideWood = woodCanvas(512, 128, { light: [196, 140, 78], dark: [130, 80, 36], rings: 6, turb: 3, seed: 3 });
     const sideTex = texFrom(sideWood, renderer);
     const slabMat = new THREE.MeshStandardMaterial({ map: sideTex, roughness: 0.5, metalness: 0 });
-    const slab = new THREE.Mesh(new RoundedBoxGeometry(BW, BT - 0.08, BD, 5, 0.07), slabMat);
-    slab.position.y = 0.08 + (BT - 0.08) / 2;
+    const slab = new THREE.Mesh(new RoundedBoxGeometry(BW, BT - 0.06, BD, 5, 0.06), slabMat);
+    slab.position.y = 0.06 + (BT - 0.06) / 2;
     slab.castShadow = true; slab.receiveShadow = true;
     scene.add(slab);
-    const plinth = new THREE.Mesh(new RoundedBoxGeometry(BW - 0.5, 0.22, BD - 0.5, 3, 0.05), new THREE.MeshStandardMaterial({ color: 0x3b2010, roughness: 0.7 }));
-    plinth.position.y = -0.12 + 0.11; plinth.castShadow = true;
+    const plinth = new THREE.Mesh(new RoundedBoxGeometry(BW - 0.4, 0.2, BD - 0.4, 3, 0.04), new THREE.MeshStandardMaterial({ color: 0x2a140a, roughness: 0.7 }));
+    plinth.position.y = -0.12 + 0.1; plinth.castShadow = true;
     scene.add(plinth);
     const topMat = new THREE.MeshStandardMaterial({ map: bt.map, bumpMap: bt.bump, bumpScale: 1.2, roughness: 0.48, metalness: 0 });
     const top = new THREE.Mesh(new THREE.PlaneGeometry(BW - 0.12, BD - 0.12), topMat);
@@ -275,10 +282,17 @@ export class Board3D {
     top.rotation.x = -Math.PI / 2; top.position.y = TOP + 0.001; top.receiveShadow = true;
     scene.add(top);
     this.boardTop = top;
+    // raised rosewood frame around the playing surface
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x5a2a12, roughness: 0.42, metalness: 0 });
+    const FW = 0.26, FH = 0.07;
+    [[0, -(BD / 2 - FW / 2), BW, FW], [0, BD / 2 - FW / 2, BW, FW], [-(BW / 2 - FW / 2), 0, FW, BD - 2 * FW], [BW / 2 - FW / 2, 0, FW, BD - 2 * FW]].forEach(([x, z, w, d]) => {
+      const f = new THREE.Mesh(new RoundedBoxGeometry(w, FH * 2, d, 2, 0.03), frameMat);
+      f.position.set(x, TOP, z); f.castShadow = true; f.receiveShadow = true; scene.add(f);
+    });
 
     // shared piece geometry: lathe body (side + bevels), separate textured cap
     const prof = [];
-    const r = PR, h = PH, bev = 0.05;
+    const r = PR, h = PH, bev = 0.07;
     prof.push(new THREE.Vector2(0, 0));
     prof.push(new THREE.Vector2(r - 0.035, 0));
     for (let i = 0; i <= 6; i++) { const a = -Math.PI / 2 + (i / 6) * Math.PI / 2; prof.push(new THREE.Vector2(r - 0.035 + Math.cos(a) * 0.035, 0.035 + Math.sin(a) * 0.035)); }
@@ -291,7 +305,7 @@ export class Board3D {
     this.capGeo.rotateX(-Math.PI / 2);
     const bodyWood = woodCanvas(512, 64, { light: [222, 184, 126], dark: [176, 126, 66], rings: 3, turb: 2, seed: 41, sx: 0.02, sy: 0.4 });
     const bodyTex = texFrom(bodyWood, renderer);
-    this.bodyMat = new THREE.MeshStandardMaterial({ map: bodyTex, roughness: 0.38, metalness: 0 });
+    this.bodyMat = new THREE.MeshStandardMaterial({ map: bodyTex, color: 0xd9c2a0, roughness: 0.42, metalness: 0 });
     this.capMats = {};
     this.texSize = mobile ? 256 : 512;
     if ((window.devicePixelRatio || 1) >= 2) this.texSize = 512;
@@ -305,6 +319,8 @@ export class Board3D {
     this.markGroup = new THREE.Group(); scene.add(this.markGroup);
     this.dotGeo = new THREE.CircleGeometry(0.13, 32); this.dotGeo.rotateX(-Math.PI / 2);
     this.dotMat = new THREE.MeshBasicMaterial({ color: 0x1f8a3c, transparent: true, opacity: 0.82, depthWrite: false });
+    // faint copy drawn through stones so a destination hidden behind a tall stone still shows
+    this.dotGhost = new THREE.MeshBasicMaterial({ color: 0x2fd35a, transparent: true, opacity: 0.38, depthWrite: false, depthTest: false });
     this.dotRim = new THREE.MeshBasicMaterial({ color: 0xf6ffe8, transparent: true, opacity: 0.55, depthWrite: false });
     this.ringGeo = new THREE.RingGeometry(PR + 0.03, PR + 0.11, 48);
     this.lastGeo = new THREE.RingGeometry(PR + 0.02, PR + 0.12, 48); this.lastGeo.rotateX(-Math.PI / 2); this.ringGeo.rotateX(-Math.PI / 2);
@@ -334,12 +350,14 @@ export class Board3D {
     requestAnimationFrame(this._loop);
   }
 
+  capStretch() { return this.view.tilt === 'top' ? 1 : 1.42; }
   capMat(p) {
-    if (!this.capMats[p]) {
-      const t = pieceTopTexture(this.renderer, sideOf(p), typeOf(p), this.texSize);
-      this.capMats[p] = new THREE.MeshStandardMaterial({ map: t.map, bumpMap: t.bump, bumpScale: 1.5, roughness: 0.36, metalness: 0 });
+    const key = p + ':' + this.capStretch();
+    if (!this.capMats[key]) {
+      const t = pieceTopTexture(this.renderer, sideOf(p), typeOf(p), this.texSize, this.capStretch());
+      this.capMats[key] = new THREE.MeshStandardMaterial({ map: t.map, bumpMap: t.bump, bumpScale: 1.5, roughness: 0.36, metalness: 0 });
     }
-    return this.capMats[p];
+    return this.capMats[key];
   }
 
   makePiece(p) {
@@ -450,11 +468,13 @@ export class Board3D {
   // markers: {dots:[sq], caps:[sq], lastFrom, lastTo, check: sq|-1}
   setMarkers(m) {
     const grp = this.markGroup;
+    this.dotSet = new Set(m.dots || []); this.capSet = new Set(m.caps || []);
     while (grp.children.length) grp.remove(grp.children[0]);
     (m.dots || []).forEach(sq => {
       const v = sqToWorld(sq);
       const rim = new THREE.Mesh(this.dotGeo, this.dotRim); rim.scale.setScalar(1.35); rim.position.set(v.x, TOP + 0.004, v.z); grp.add(rim);
       const d = new THREE.Mesh(this.dotGeo, this.dotMat); d.position.set(v.x, TOP + 0.006, v.z); grp.add(d);
+      const gh = new THREE.Mesh(this.dotGeo, this.dotGhost); gh.position.set(v.x, TOP + 0.007, v.z); gh.renderOrder = 20; grp.add(gh);
     });
     (m.caps || []).forEach(sq => {
       const v = sqToWorld(sq);
@@ -490,7 +510,11 @@ export class Board3D {
     this.dirty = true;
   }
 
-  setTilt(t) { this.view.tilt = t; this.resize(); }
+  setTilt(t) {
+    this.view.tilt = t;
+    for (const g of this.pieces.values()) g.userData.cap.material = this.capMat(g.userData.p);
+    this.resize();
+  }
 
   resize() {
     const w = Math.max(1, this.container.clientWidth), h = Math.max(1, this.container.clientHeight);
@@ -506,46 +530,81 @@ export class Board3D {
   // Camera: polar angle from vertical; fit board into view.
   _place() {
     const cam = this.camera;
-    const portrait = cam.aspect < 1;
-    const polar = this.view.tilt === 'top' ? 0.10 : (portrait ? 0.62 : 0.66);
-    cam.fov = portrait ? 38 : 32;
+    // phone-style layout (board area may be wider than tall after the app trims it)
+    const portrait = window.innerHeight > window.innerWidth;
+    const top = this.view.tilt === 'top';
+    // 立体: ~57-60 degrees from vertical, like sitting at the table. 俯视: straight down.
+    const ov = window.__cam || {};
+    const polar = top ? 0.02 : (ov.polar || (portrait ? 0.92 : 0.9));
+    if (portrait) {
+      // fix the horizontal field of view so the framing depends only on the width
+      const hfov = (top ? 40 : (ov.hfov || 32)) * Math.PI / 180;
+      cam.fov = 2 * Math.atan(Math.tan(hfov / 2) / cam.aspect) * 180 / Math.PI;
+    } else cam.fov = top ? 34 : (ov.fov || 34);
+    const slackUse = ov.slack != null ? ov.slack : 0.55;
     cam.updateProjectionMatrix();
     const az = this.view.az;
+    const sgn = Math.cos(az) >= 0 ? 1 : -1;     // near side z sign
     const pts = [];
-    // fit the playing area (outer pieces) fully; the board rim may touch the screen edge
-    const hx = portrait ? 4 + PR + 0.12 : BW / 2 + 0.1, hz = portrait ? 4.5 + PR + 0.18 : BD / 2 + 0.1;
-    [[-hx, -hz], [hx, -hz], [-hx, hz], [hx, hz]].forEach(([x, z]) => { pts.push(new THREE.Vector3(x, TOP + PH, z)); pts.push(new THREE.Vector3(x, TOP, z)); });
+    // all intersections + full near/far pieces must be on screen; the board rim may be cropped at the sides
+    const hx = 4 + PR + 0.08, hzF = 4.5 + PR + 0.1, hzN = 4.5 + PR + 0.1;
+    [[-hx, -hzF * sgn], [hx, -hzF * sgn], [-hx, hzN * sgn], [hx, hzN * sgn]].forEach(([x, z]) => { pts.push(new THREE.Vector3(x, TOP + PH + 0.3, z)); pts.push(new THREE.Vector3(x, TOP, z)); });
+    // the near board edge (its thickness) should be visible too
+    pts.push(new THREE.Vector3(0, 0.0, (BD / 2 + 0.05) * sgn));
     const target = new THREE.Vector3(0, TOP, 0);
-    const margin = 0.965;
+    const mx = 0.985, my = 0.97;
     const fits = (dist, shift) => {
       const t = target.clone(); t.z += shift * Math.cos(az); t.x += shift * Math.sin(az);
       cam.position.set(t.x + Math.sin(az) * Math.sin(polar) * dist, t.y + Math.cos(polar) * dist, t.z + Math.cos(az) * Math.sin(polar) * dist);
+      if (top) cam.up.set(-Math.sin(az), 0, -Math.cos(az)); else cam.up.set(0, 1, 0);
       cam.lookAt(t);
       cam.updateMatrixWorld();
-      let minY = 9, maxY = -9, ok = true;
+      let minY = 9, maxY = -9, minX = 9, maxX = -9, okx = true;
       for (const p of pts) {
         const v = p.clone().project(cam);
-        if (Math.abs(v.x) > margin) ok = false;
+        if (Math.abs(v.x) > mx || v.z > 1) okx = false;
         minY = Math.min(minY, v.y); maxY = Math.max(maxY, v.y);
+        minX = Math.min(minX, v.x); maxX = Math.max(maxX, v.x);
       }
-      if (maxY - minY > margin * 2) ok = false;
-      return { ok, minY, maxY };
+      return { ok: okx && maxY - minY < my * 2, minY, maxY, minX, maxX };
     };
-    let lo = 5, hi = 80;
-    for (let i = 0; i < 30; i++) { const mid = (lo + hi) / 2; if (fits(mid, 0).ok) hi = mid; else lo = mid; }
-    // center vertically
-    const r = fits(hi, 0);
-    let shift = 0;
-    const off = (r.maxY + r.minY) / 2;
-    // shift target along view-forward axis on the table to center the board
-    let s0 = -3, s1 = 3;
-    for (let i = 0; i < 24; i++) { const m = (s0 + s1) / 2; const q = fits(hi, m); if ((q.maxY + q.minY) / 2 > 0) s1 = m; else s0 = m; }
-    shift = (s0 + s1) / 2;
-    if (Math.abs(off) < 0.002) shift = 0;
-    fits(hi, shift);
+    // find closest distance that fits, re-centering vertically each time
+    const center = (dist) => {
+      let s0 = -6, s1 = 6;
+      for (let i = 0; i < 26; i++) { const m = (s0 + s1) / 2; const q = fits(dist, m); if ((q.maxY + q.minY) / 2 > 0) s1 = m; else s0 = m; }
+      return (s0 + s1) / 2;
+    };
+    let lo = 3, hi = 80;
+    for (let i = 0; i < 26; i++) { const mid = (lo + hi) / 2; if (fits(mid, center(mid)).ok) hi = mid; else lo = mid; }
+    let shift = center(hi);
+    // when there is vertical slack, sit the board low in the view (table recedes above it)
+    const r = fits(hi, shift);
+    const slack = my * 2 - (r.maxY - r.minY);
+    if (!top && slack > 0.02) {
+      const want = -my + 0.02;   // board bottom target
+      let s0 = shift - 6, s1 = shift + 6;
+      const dir = fits(hi, shift + 0.5).minY > fits(hi, shift).minY ? 1 : -1;   // which way moves the board up
+      for (let i = 0; i < 26; i++) { const m = (s0 + s1) / 2; const q = fits(hi, m); if ((q.minY > want) === (dir > 0)) s1 = m; else s0 = m; }
+      shift = (s0 + s1) / 2;
+      // only use part of the slack so the board isn't glued to the bottom edge
+      shift = this._lerp(center(hi), shift, slackUse);
+    }
+    const fin = fits(hi, shift);
     this._dist = hi;
-    this.scene.fog.near = hi + 4; this.scene.fog.far = hi + 30;
+    // report the height this view needs for the current width (app trims the board area to it).
+    // Width-bound fit only, so the answer doesn't depend on the current height (no resize ping-pong).
+    if (this.onFit && portrait) {
+      let l2 = 3, h2 = 80, q = null;
+      for (let i = 0; i < 26; i++) { const mid = (l2 + h2) / 2; const t = fits(mid, center(mid)); if (Math.abs(t.minX) <= mx && Math.abs(t.maxX) <= mx && t.maxY < 5) { h2 = mid; q = t; } else l2 = mid; }
+      q = fits(h2, center(h2));
+      const W = this.container.clientWidth, Hc = W / cam.aspect;
+      const need = (q.maxY - q.minY) / 2 * Hc / my + 6;
+      this.onFit(Math.ceil(need));
+      this._lastNeed = need;
+    } else if (this.onFit) this.onFit(0);
+    this.scene.fog.near = hi + 3; this.scene.fog.far = hi + 22;
   }
+  _lerp(a, b, t) { return a + (b - a) * t; }
 
   _bindPointer() {
     const el = this.renderer.domElement;
@@ -566,24 +625,33 @@ export class Board3D {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
+    // board-plane square under the finger
+    let planeSq = -1, planeD = 9;
+    const pt = new THREE.Vector3();
+    if (this.raycaster.ray.intersectPlane(this.plane, pt)) {
+      const x = Math.round(pt.x + 4), row = Math.round(pt.z + 4.5), y = 9 - row;
+      planeD = Math.hypot(pt.x - (x - 4), pt.z - (row - 4.5));
+      if (x >= 0 && x <= 8 && y >= 0 && y <= 9 && planeD <= 0.62) planeSq = y * 9 + x;
+    }
     const objs = [];
     for (const g of this.pieces.values()) { objs.push(g.userData.body, g.userData.cap); }
     const hits = this.raycaster.intersectObjects(objs, false);
     if (hits.length) {
-      for (const [sq, g] of this.pieces) if (g.userData.body === hits[0].object || g.userData.cap === hits[0].object) return sq;
+      let hitSq = -1;
+      for (const [sq, g] of this.pieces) if (g.userData.body === hits[0].object || g.userData.cap === hits[0].object) { hitSq = sq; break; }
+      // a tall stone in front can overlap the empty move dot just behind it: when the finger is right on
+      // a highlighted destination dot, that wins over the stone's top
+      if (planeSq >= 0 && planeSq !== hitSq && planeD < 0.3 && this.dotSet && this.dotSet.has(planeSq) && !(this.capSet && this.capSet.has(hitSq))) return planeSq;
+      if (hitSq >= 0) return hitSq;
     }
-    const pt = new THREE.Vector3();
-    if (!this.raycaster.ray.intersectPlane(this.plane, pt)) return -1;
-    const x = Math.round(pt.x + 4), row = Math.round(pt.z + 4.5);
-    const y = 9 - row;
-    if (x < 0 || x > 8 || y < 0 || y > 9) return -1;
-    if (Math.hypot(pt.x - (x - 4), pt.z - (row - 4.5)) > 0.62) return -1;
-    return y * 9 + x;
+    return planeSq;
   }
 
   // screen position (css px, relative to canvas) of an intersection — used by tests
   screenOf(sq) {
-    const v = sqToWorld(sq); v.y = TOP + PH;
+    const v = sqToWorld(sq);
+    const g = this.pieces.get(sq);
+    v.y = g ? TOP + PH : TOP;      // a stone's top face, or the bare intersection
     v.project(this.camera);
     const rect = this.renderer.domElement.getBoundingClientRect();
     return { x: rect.left + (v.x + 1) / 2 * rect.width, y: rect.top + (1 - v.y) / 2 * rect.height };

@@ -50,11 +50,11 @@ button:disabled{opacity:.45}
   font-family:"XQKai","Kaiti SC",serif;font-size:13px;background:radial-gradient(#f2dcb0,#d6b37c);border:1px solid #8a5a32;font-weight:700;line-height:1;box-shadow:0 1px 2px #000}
 .captured span.r{color:#a8121a}
 .captured span.b{color:#1b1612}
-.board-wrap{flex:1;min-height:0;position:relative;margin:0 -8px;overflow:hidden}
+.board-wrap{flex:1 1 auto;min-height:0;position:relative;margin:0 -8px;overflow:hidden}
 .board-wrap canvas.gl{display:block;position:absolute;inset:0;touch-action:none}
 #board{display:block;margin:auto;touch-action:none;max-width:100%;max-height:100%}
 .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#c9ad7f;font-size:15px;letter-spacing:2px}
-.moves{flex-shrink:0;max-height:40px;overflow-y:auto;-webkit-overflow-scrolling:touch;font-size:12px;line-height:1.6;color:#cbb896;padding:2px 4px;text-align:center}
+.moves{flex:1 0 34px;max-height:none;margin-top:6px;background:rgba(0,0,0,.22);border-radius:10px;overflow-y:auto;-webkit-overflow-scrolling:touch;font-size:12px;line-height:1.6;color:#cbb896;padding:2px 4px;text-align:center}
 .overlay{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .banner{background:rgba(26,14,8,.86);color:#e8c57a;font-family:"XQKai","Kaiti SC",serif;font-size:32px;font-weight:800;letter-spacing:6px;
   padding:14px 26px;border-radius:14px;border:1px solid #e8c57a;text-align:center;line-height:1.4;box-shadow:0 6px 30px #000}
@@ -65,6 +65,11 @@ button:disabled{opacity:.45}
 .dialog p{font-size:16px;line-height:1.5;margin-bottom:16px;text-align:center}
 .dialog .row{display:flex;gap:8px}
 .think{color:#e8c57a}
+/* phones: board right under the status, controls and options below it, move list fills the rest */
+@media not all and (min-width:820px) and (min-aspect-ratio:1/1){
+  header{order:0} .status{order:1} #capTop{order:2} .board-wrap{order:3} #capBot{order:4}
+  .controls{order:5;margin-top:4px} .modes{order:6;margin-top:10px} #optsAi,#optsPvp{order:7} .enote{order:8} .moves{order:9}
+}
 /* desktop / landscape: board left, panel right */
 @media (min-width:820px) and (min-aspect-ratio:1/1){
   .app{display:grid;grid-template-columns:1fr 340px;grid-template-rows:auto 1fr;padding:14px;column-gap:16px;row-gap:8px}
@@ -88,7 +93,7 @@ button:disabled{opacity:.45}
   <header>
     <h1>中国象棋</h1>
     <div class="hbtns">
-      <button class="iconbtn" id="btnView" title="视角">立体</button>
+      <button class="iconbtn" id="btnView" title="切换视角">切换俯视</button>
       <button class="iconbtn" id="btnSound" title="声音">音效关</button>
     </div>
   </header>

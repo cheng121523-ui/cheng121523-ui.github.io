@@ -1,4 +1,4 @@
-var C='象棋-v3';
+var C='象棋-v4';
 var FILES=['./','index.html','engine.js','app.js','board3d.js','ai.js','jsworker.js','app2d.js',
 'vendor/three.module.min.js','vendor/RoundedBoxGeometry.js','vendor/RoomEnvironment.js','fonts/xq.woff',
 'engine/worker.js','engine/pikafish.js','engine/pikafish.wasm','engine/pikafish-nosimd.js','engine/pikafish-nosimd.wasm',
