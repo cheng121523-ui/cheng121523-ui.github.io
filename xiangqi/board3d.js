@@ -4,17 +4,19 @@ import { RoundedBoxGeometry } from './vendor/RoundedBoxGeometry.js';
 import { RoomEnvironment } from './vendor/RoomEnvironment.js';
 
 const CELL = 1;
-const MARGIN = 1.12;               // board edge beyond outer lines (room for the file numbers)
+const MARGIN = 1.08;               // board edge beyond outer lines (room for the file numbers)
 const BW = 8 + MARGIN * 2;         // board width  (x)
 const BD = 9 + MARGIN * 2;         // board depth  (z)
-const BT = 0.62;                   // board thickness (top surface height above table)
+const BT = 0.5;                   // board thickness (top surface height above table)
 const TOP = BT;                    // board top y
-const PR = 0.45;                   // piece radius
-const PH = 0.40;                   // piece height (chunky stone)
+const PR = 0.465;                  // piece radius (stones nearly touch, like a classic board)
+const PH = 0.27;                   // piece height (slim disc)
+const FW_ = 0.2;                   // frame width
 const KAI = '"XQKai","Kaiti SC","STKaiti","KaiTi","Noto Serif CJK SC","Songti SC",serif';
 
-const RED_INK = '#930b12';
-const BLACK_INK = '#17120f';
+const RED_INK = '#a61e12';
+const BLACK_INK = '#22160d';
+const RING_INK = '#7c4a22';
 // red: simplified; black: the classic 車/砲 forms so the two armies read apart at a glance
 const CHARS = { 1: ['', '帅', '仕', '相', '马', '车', '炮', '兵'], 2: ['', '将', '士', '象', '马', '車', '砲', '卒'] };
 
@@ -120,17 +122,17 @@ function engrave(g, mask, ink, d, wear = 0.12, seed = 1) {
   g.drawImage(inkC, 0, 0);
 }
 
-// Board top: pale even grain + sharp inlaid lines + river text. Returns {map, bump}.
+// Board top (classic): pale yellow-tan wood, thin brown lines, a bolder outer border, soft river calligraphy.
 function boardTextures(renderer, size) {
   const W = size, H = Math.round(size * BD / BW);
   const u = W / BW;                         // px per cell
   const ox = MARGIN * u, oy = MARGIN * u;   // origin of line grid
-  const grain = woodCanvas(1024, Math.round(1024 * BD / BW), { light: [226, 186, 128], dark: [200, 152, 92], rings: 34, turb: 2.2, seed: 11, sx: 0.006, sy: 0.05 });
+  const grain = woodCanvas(1024, Math.round(1024 * BD / BW), { light: [234, 198, 140], dark: [216, 172, 106], rings: 22, turb: 1.8, seed: 11, sx: 0.005, sy: 0.04 });
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   g.drawImage(grain, 0, 0, W, H);
-  const vg = g.createRadialGradient(W / 2, H * 0.48, W * 0.2, W / 2, H / 2, W * 0.78);
-  vg.addColorStop(0, 'rgba(255,240,205,0.12)'); vg.addColorStop(1, 'rgba(110,60,20,0.20)');
+  const vg = g.createRadialGradient(W / 2, H * 0.48, W * 0.25, W / 2, H / 2, W * 0.8);
+  vg.addColorStop(0, 'rgba(255,246,222,0.10)'); vg.addColorStop(1, 'rgba(150,96,44,0.14)');
   g.fillStyle = vg; g.fillRect(0, 0, W, H);
 
   const bump = document.createElement('canvas'); bump.width = W >> 1; bump.height = H >> 1;
@@ -138,7 +140,7 @@ function boardTextures(renderer, size) {
   b.fillStyle = '#fff'; b.fillRect(0, 0, bump.width, bump.height);
 
   const P = (x, y) => [ox + x * u, oy + (9 - y) * u];
-  const lw = Math.max(2, u * 0.04);
+  const lw = Math.max(2, u * 0.033);
   function lines(ctx) {
     for (let y = 0; y <= 9; y++) { const a = P(0, y), e = P(8, y); ctx.moveTo(a[0], a[1]); ctx.lineTo(e[0], e[1]); }
     for (let x = 0; x <= 8; x++) {
@@ -147,7 +149,7 @@ function boardTextures(renderer, size) {
     }
     [[3, 0, 5, 2], [5, 0, 3, 2], [3, 7, 5, 9], [5, 7, 3, 9]].forEach(q => { const a = P(q[0], q[1]), e = P(q[2], q[3]); ctx.moveTo(a[0], a[1]); ctx.lineTo(e[0], e[1]); });
     const marks = [[1, 2], [7, 2], [1, 7], [7, 7], [0, 3], [2, 3], [4, 3], [6, 3], [8, 3], [0, 6], [2, 6], [4, 6], [6, 6], [8, 6]];
-    const gap = u * 0.08, len = u * 0.2;
+    const gap = u * 0.07, len = u * 0.17;
     marks.forEach(([x, y]) => {
       const [cx, cy] = P(x, y);
       [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([dx, dy]) => {
@@ -157,24 +159,28 @@ function boardTextures(renderer, size) {
       });
     });
   }
-  // line mask, then engrave it (same treatment as the stones: cut + ink)
   const m = document.createElement('canvas'); m.width = W; m.height = H;
   const mg = m.getContext('2d');
   mg.lineCap = 'square'; mg.lineJoin = 'miter'; mg.strokeStyle = '#fff';
   mg.beginPath(); lines(mg); mg.lineWidth = lw; mg.stroke();
-  // double outer border: thick outer + the grid's own edge
-  const a0 = P(0, 9), e0 = P(8, 0), pad = u * 0.15;
-  mg.lineWidth = lw * 2.4; mg.strokeRect(a0[0] - pad, a0[1] - pad, e0[0] - a0[0] + pad * 2, e0[1] - a0[1] + pad * 2);
-  mg.lineWidth = lw * 1.3; mg.strokeRect(a0[0], a0[1], e0[0] - a0[0], e0[1] - a0[1]);
-  // river text in the piece font, large and even
+  const a0 = P(0, 9), e0 = P(8, 0), pad = u * 0.1;
+  mg.lineWidth = lw * 2.6; mg.strokeRect(a0[0] - pad, a0[1] - pad, e0[0] - a0[0] + pad * 2, e0[1] - a0[1] + pad * 2);
+  mg.lineWidth = lw * 1.15; mg.strokeRect(a0[0], a0[1], e0[0] - a0[0], e0[1] - a0[1]);
+  // faint carved catch-light, then the brown line ink
+  g.drawImage(tinted(m, 'rgba(255,246,222,0.55)'), Math.max(1, u * 0.008), Math.max(1, u * 0.009));
+  g.drawImage(tinted(m, 'rgba(72,42,18,0.95)'), 0, 0);
+  // river: 楚河  漢界 in soft brown calligraphy (lighter than the lines, like printed lettering)
+  const t = document.createElement('canvas'); t.width = W; t.height = H;
+  const tg = t.getContext('2d');
   const ry = oy + 4.5 * u;
-  const txt = [['楚', 1.5], ['河', 2.5], ['汉', 5.5], ['界', 6.5]];
-  mg.textAlign = 'center'; mg.textBaseline = 'middle'; mg.fillStyle = '#fff';
-  const fs = u * 0.74;
-  mg.font = `${fs}px ${KAI}`; mg.lineJoin = 'round';
-  txt.forEach(([t, x]) => { const cx = ox + x * u; mg.save(); mg.translate(cx, ry); mg.scale(1, 1.18); mg.fillText(t, 0, u * 0.02); mg.lineWidth = u * 0.03; mg.strokeStyle = '#fff'; mg.strokeText(t, 0, u * 0.02); mg.restore(); });
-  engrave(g, m, '#2c1004', Math.max(1, u * 0.011), 0.06, 5);
-  b.drawImage(tinted(m, '#000'), 0, 0, bump.width, bump.height);
+  tg.textAlign = 'center'; tg.textBaseline = 'middle'; tg.fillStyle = '#fff';
+  const fs = u * 0.64;
+  tg.font = `${fs}px ${KAI}`;
+  [['楚', 1.45], ['河', 2.55], ['漢', 5.45], ['界', 6.55]].forEach(([ch, x]) => { tg.save(); tg.translate(ox + x * u, ry); tg.scale(1, 1.1); tg.fillText(ch, 0, u * 0.03); tg.restore(); });
+  g.drawImage(tinted(t, 'rgba(255,246,222,0.45)'), Math.max(1, u * 0.006), Math.max(1, u * 0.007));
+  g.drawImage(tinted(t, 'rgba(104,72,42,0.72)'), 0, 0);
+  b.drawImage(tinted(m, '#555'), 0, 0, bump.width, bump.height);
+  b.drawImage(tinted(t, '#999'), 0, 0, bump.width, bump.height);
   return { map: texFrom(c, renderer), bump: texFrom(bump, renderer, false) };
 }
 
@@ -186,13 +192,14 @@ function tableTexture(renderer) {
   return t;
 }
 function rosewoodTexture(renderer, w, h, seed) {
-  return texFrom(woodCanvas(w, h, { light: [104, 38, 20], dark: [44, 13, 7], rings: 10, turb: 2.4, seed, sx: 0.01, sy: 0.12, fiberX: 0.6 }), renderer);
+  // walnut-brown frame wood (classic board edge)
+  return texFrom(woodCanvas(w, h, { light: [150, 92, 46], dark: [98, 54, 24], rings: 10, turb: 2.2, seed, sx: 0.01, sy: 0.12, fiberX: 0.6 }), renderer);
 }
 
-// piece top: boxwood face, double engraved ring + character in red / black ink.
+// piece top (classic): light wood face, one dark carved ring, red / black carved character.
 let pieceGrain = null;
 function pieceTopTexture(renderer, side, typ, S, stretch = 1) {
-  if (!pieceGrain) pieceGrain = woodCanvas(512, 512, { light: [238, 204, 148], dark: [212, 164, 100], rings: 8, turb: 2.4, seed: 23, sx: 0.006, sy: 0.03 });
+  if (!pieceGrain) pieceGrain = woodCanvas(512, 512, { light: [240, 198, 132], dark: [224, 174, 104], rings: 7, turb: 2.0, seed: 23, sx: 0.006, sy: 0.03 });
   const c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d');
   const R = S / 2;
@@ -200,41 +207,42 @@ function pieceTopTexture(renderer, side, typ, S, stretch = 1) {
   g.translate(R, R); g.rotate((typ * 0.9 + side * 2.1)); g.translate(-R, -R);
   g.drawImage(pieceGrain, (typ * 37 + side * 53) % 128, (typ * 61) % 128, 384, 384, -2, -2, S + 4, S + 4);
   g.restore();
-  // turned face: lighter centre, darker toward the bevel; warm lacquer
-  const rg = g.createRadialGradient(R * 0.85, R * 0.75, R * 0.05, R, R, R);
-  rg.addColorStop(0, 'rgba(255,250,232,0.22)'); rg.addColorStop(0.7, 'rgba(255,236,200,0)'); rg.addColorStop(0.93, 'rgba(120,64,20,0.18)'); rg.addColorStop(1, 'rgba(90,44,12,0.45)');
+  const rg = g.createRadialGradient(R * 0.8, R * 0.7, R * 0.05, R, R, R);
+  rg.addColorStop(0, 'rgba(255,250,236,0.20)'); rg.addColorStop(0.75, 'rgba(255,240,210,0)'); rg.addColorStop(0.94, 'rgba(150,84,30,0.16)'); rg.addColorStop(1, 'rgba(120,64,20,0.4)');
   g.fillStyle = rg; g.fillRect(0, 0, S, S);
   const ink = side === 1 ? RED_INK : BLACK_INK;
-  // mask: two concentric rings + the character
+  // ring mask
+  const rm = document.createElement('canvas'); rm.width = rm.height = S;
+  const rmg = rm.getContext('2d');
+  const r2 = R * 0.83;
+  rmg.strokeStyle = '#fff'; rmg.lineWidth = R * 0.045; rmg.beginPath(); rmg.arc(R, R, r2, 0, 6.2832); rmg.stroke();
+  // glyph mask
   const m = document.createElement('canvas'); m.width = m.height = S;
   const mg = m.getContext('2d');
   mg.strokeStyle = '#fff'; mg.fillStyle = '#fff';
-  const r1 = R * 0.905, r2 = R * 0.805;
-  mg.lineWidth = R * 0.026; mg.beginPath(); mg.arc(R, R, r1, 0, 6.2832); mg.stroke();
-  mg.lineWidth = R * 0.05; mg.beginPath(); mg.arc(R, R, r2, 0, 6.2832); mg.stroke();
   const ch = CHARS[side][typ];
   mg.textAlign = 'center'; mg.textBaseline = 'middle';
   let fsz = R * PF.size;
   mg.font = `${fsz}px ${KAI}`;
-  // keep the glyph inside the inner ring (accounting for the anamorphic stretch)
   const mt = mg.measureText(ch);
   const gw = (mt.actualBoundingBoxLeft + mt.actualBoundingBoxRight) || fsz, gh = ((mt.actualBoundingBoxAscent + mt.actualBoundingBoxDescent) || fsz) * stretch;
-  const inner = r2 - R * 0.06;
-  const k = Math.min(1.7, (inner * 2.7) / Math.hypot(gw, gh), (inner * 2.0) / gh, (inner * 1.72) / gw);
+  const inner = r2 - R * 0.07;
+  const k = Math.min(1.7, (inner * 2.6) / Math.hypot(gw, gh), (inner * 1.92) / gh, (inner * 1.66) / gw);
   fsz *= k; mg.font = `${fsz}px ${KAI}`;
   const mt2 = mg.measureText(ch);
-  const yOff = ((mt2.actualBoundingBoxAscent || 0) - (mt2.actualBoundingBoxDescent || 0)) / 2;   // true vertical centre
+  const yOff = ((mt2.actualBoundingBoxAscent || 0) - (mt2.actualBoundingBoxDescent || 0)) / 2;
   mg.save(); mg.translate(R, R); mg.scale(1, stretch);
-  mg.lineJoin = 'round'; mg.lineWidth = R * PF.bold; mg.strokeStyle = '#fff';
+  mg.lineJoin = 'round'; mg.lineWidth = R * PF.bold * 0.8; mg.strokeStyle = '#fff';
   mg.fillText(ch, 0, yOff); if (PF.bold > 0) mg.strokeText(ch, 0, yOff);
   mg.restore();
-  engrave(g, m, ink, R * 0.012, 0.07, typ * 7 + side);
-  // bump (recessed ink)
+  engrave(g, rm, RING_INK, R * 0.012, 0.03, 3);
+  engrave(g, m, ink, R * 0.014, 0.05, typ * 7 + side);
   const bc = document.createElement('canvas'); bc.width = bc.height = S / 2;
   const b = bc.getContext('2d');
   b.fillStyle = '#fff'; b.fillRect(0, 0, S / 2, S / 2);
   b.filter = 'blur(0.6px)';
   b.drawImage(tinted(m, '#000'), 0, 0, S / 2, S / 2);
+  b.drawImage(tinted(rm, '#000'), 0, 0, S / 2, S / 2);
   return { map: texFrom(c, renderer), bump: texFrom(bc, renderer, false) };
 }
 
@@ -265,7 +273,7 @@ export class Board3D {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 2.5 : 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.88;
+    renderer.toneMappingExposure = 0.93;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.className = 'gl';
@@ -284,16 +292,16 @@ export class Board3D {
     this.view = { az: 0, azTarget: 0, tilt: opts.tilt || 'persp' };
 
     // lights: photographic warm key (upper-left, in front), soft sky fill, cool-warm rim from behind
-    const hemi = new THREE.HemisphereLight(0xfff0dc, 0x3a1c0c, 0.38);
+    const hemi = new THREE.HemisphereLight(0xfff4e4, 0x4a2a14, 0.6);
     scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xffe0b8, 2.1);
+    const key = new THREE.DirectionalLight(0xffe8c8, 1.75);
     key.position.set(-9, 12, 4);
     key.castShadow = true;
     key.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
     const sc = key.shadow.camera; sc.left = -7.5; sc.right = 7.5; sc.top = 8; sc.bottom = -8; sc.near = 4; sc.far = 32;
     key.shadow.bias = -0.0005; key.shadow.normalBias = 0.025;
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0xffd2a0, 0.9);
+    const rim = new THREE.DirectionalLight(0xffd8a8, 0.6);
     rim.position.set(5, 5, -10);
     scene.add(rim);
     const fill = new THREE.DirectionalLight(0xffe8d0, 0.35);
@@ -317,7 +325,7 @@ export class Board3D {
     // board slab (rosewood sides) + dark plinth
     const bt = boardTextures(renderer, mobile ? 2048 : 2560);
     const sideTex = rosewoodTexture(renderer, 512, 128, 3);
-    const slabMat = new THREE.MeshPhysicalMaterial({ map: sideTex, roughness: 0.45, metalness: 0, clearcoat: 0.5, clearcoatRoughness: 0.3 });
+    const slabMat = new THREE.MeshPhysicalMaterial({ map: sideTex, roughness: 0.5, metalness: 0, clearcoat: 0.3, clearcoatRoughness: 0.3 });
     const slab = new THREE.Mesh(new RoundedBoxGeometry(BW, BT - 0.06, BD, 5, 0.08), slabMat);
     slab.position.y = 0.06 + (BT - 0.06) / 2;
     slab.castShadow = true; slab.receiveShadow = true;
@@ -325,7 +333,7 @@ export class Board3D {
     const plinth = new THREE.Mesh(new RoundedBoxGeometry(BW - 0.3, 0.2, BD - 0.3, 3, 0.05), new THREE.MeshStandardMaterial({ color: 0x1e0d06, roughness: 0.6 }));
     plinth.position.y = -0.12 + 0.1; plinth.castShadow = true;
     scene.add(plinth);
-    const topMat = new THREE.MeshStandardMaterial({ map: bt.map, color: 0xe8e2da, bumpMap: bt.bump, bumpScale: 1.6, roughness: 0.46, metalness: 0 });
+    const topMat = new THREE.MeshStandardMaterial({ map: bt.map, color: 0xf2ede6, bumpMap: bt.bump, bumpScale: 1.0, roughness: 0.55, metalness: 0 });
     const top = new THREE.Mesh(new THREE.PlaneGeometry(BW - 0.12, BD - 0.12), topMat);
     top.rotation.x = -Math.PI / 2; top.position.y = TOP + 0.001; top.receiveShadow = true;
     scene.add(top);
@@ -333,16 +341,16 @@ export class Board3D {
     // raised, polished rosewood frame with an inner groove
     const frameTex = rosewoodTexture(renderer, 1024, 64, 9);
     frameTex.wrapS = frameTex.wrapT = THREE.RepeatWrapping;
-    const frameMat = new THREE.MeshPhysicalMaterial({ map: frameTex, roughness: 0.38, metalness: 0, clearcoat: 0.8, clearcoatRoughness: 0.22 });
+    const frameMat = new THREE.MeshPhysicalMaterial({ map: frameTex, roughness: 0.45, metalness: 0, clearcoat: 0.4, clearcoatRoughness: 0.3 });
     const grooveMat = new THREE.MeshStandardMaterial({ color: 0x1a0804, roughness: 0.8 });
-    const FW = 0.5, FH = 0.09;
+    const FW = 0.2, FH = 0.05;
     const bars = [[0, -(BD / 2 - FW / 2), BW, FW], [0, BD / 2 - FW / 2, BW, FW], [-(BW / 2 - FW / 2), 0, FW, BD - 2 * FW], [BW / 2 - FW / 2, 0, FW, BD - 2 * FW]];
     bars.forEach(([x, z, w, d]) => {
       const f = new THREE.Mesh(new RoundedBoxGeometry(w, FH * 2, d, 3, 0.05), frameMat);
       f.position.set(x, TOP, z); f.castShadow = true; f.receiveShadow = true; scene.add(f);
     });
     // groove: thin dark channel just inside the frame
-    const GW = 0.05;
+    const GW = 0.025;
     [[0, -(BD / 2 - FW - GW / 2), BW - 2 * FW, GW], [0, BD / 2 - FW - GW / 2, BW - 2 * FW, GW], [-(BW / 2 - FW - GW / 2), 0, GW, BD - 2 * FW], [BW / 2 - FW - GW / 2, 0, GW, BD - 2 * FW]].forEach(([x, z, w, d]) => {
       const gm = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), grooveMat);
       gm.position.set(x, TOP + 0.003, z); gm.receiveShadow = true; scene.add(gm);
@@ -350,7 +358,7 @@ export class Board3D {
 
     // shared piece geometry: lathe body (side + bevels), separate textured cap
     const prof = [];
-    const r = PR, h = PH, bev = 0.07;
+    const r = PR, h = PH, bev = 0.055;
     prof.push(new THREE.Vector2(0, 0));
     prof.push(new THREE.Vector2(r - 0.035, 0));
     for (let i = 0; i <= 6; i++) { const a = -Math.PI / 2 + (i / 6) * Math.PI / 2; prof.push(new THREE.Vector2(r - 0.035 + Math.cos(a) * 0.035, 0.035 + Math.sin(a) * 0.035)); }
@@ -364,14 +372,14 @@ export class Board3D {
       uv.needsUpdate = true; }
     this.capGeo = new THREE.CircleGeometry(this.capR, 56);
     this.capGeo.rotateX(-Math.PI / 2);
-    const bodyWood = woodCanvas(512, 64, { light: [226, 182, 116], dark: [172, 116, 56], rings: 4, turb: 2, seed: 41, sx: 0.02, sy: 0.4 });
+    const bodyWood = woodCanvas(512, 64, { light: [216, 152, 82], dark: [176, 112, 52], rings: 4, turb: 2, seed: 41, sx: 0.02, sy: 0.4 });
     { const g = bodyWood.getContext('2d'), lg = g.createLinearGradient(0, 0, 0, 64);
       // canvas top = lathe top (bevel): light catch, a thin dark chamfer line, darker toward the base
       lg.addColorStop(0, 'rgba(255,240,210,0.25)'); lg.addColorStop(0.12, 'rgba(255,240,210,0)'); lg.addColorStop(0.2, 'rgba(90,45,10,0.35)'); lg.addColorStop(0.26, 'rgba(90,45,10,0)');
-      lg.addColorStop(0.75, 'rgba(70,32,8,0.12)'); lg.addColorStop(1, 'rgba(50,22,6,0.45)');
+      lg.addColorStop(0.75, 'rgba(110,56,14,0.10)'); lg.addColorStop(1, 'rgba(90,44,10,0.35)');
       g.fillStyle = lg; g.fillRect(0, 0, 512, 64); }
     const bodyTex = texFrom(bodyWood, renderer);
-    this.bodyMat = new THREE.MeshPhysicalMaterial({ map: bodyTex, color: 0xffffff, roughness: 0.4, metalness: 0, clearcoat: 0.55, clearcoatRoughness: 0.28 });
+    this.bodyMat = new THREE.MeshPhysicalMaterial({ map: bodyTex, color: 0xffffff, roughness: 0.45, metalness: 0, clearcoat: 0.3, clearcoatRoughness: 0.3 });
     this.capMats = {};
     this.texSize = mobile ? 256 : 512;
     if ((window.devicePixelRatio || 1) >= 2) this.texSize = 512;
@@ -447,12 +455,12 @@ export class Board3D {
     this.scene.remove(tmp);
   }
 
-  capStretch() { return this.view.tilt === "top" ? 1 : 1.22; }
+  capStretch() { return this.view.tilt === "top" ? 1 : 1.15; }
   capMat(p) {
     const key = p + ':' + this.capStretch();
     if (!this.capMats[key]) {
       const t = pieceTopTexture(this.renderer, sideOf(p), typeOf(p), this.texSize, this.capStretch());
-      this.capMats[key] = new THREE.MeshPhysicalMaterial({ map: t.map, bumpMap: t.bump, bumpScale: 2.2, roughness: 0.4, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.3 });
+      this.capMats[key] = new THREE.MeshPhysicalMaterial({ map: t.map, bumpMap: t.bump, bumpScale: 1.8, roughness: 0.45, metalness: 0, clearcoat: 0.2, clearcoatRoughness: 0.3 });
     }
     return this.capMats[key];
   }
@@ -508,7 +516,7 @@ export class Board3D {
     const dist = a.distanceTo(b);
     const typ = typeOf(g.userData.p);
     const fx = o.fx !== false && this.fx;
-    let hgt = 0.2 + Math.min(0.32, dist * 0.05), d = 210 + dist * 16, easeF = easeInOut2, hitAt = 0.72;
+    let hgt = 0.1 + Math.min(0.16, dist * 0.03), d = 180 + dist * 14, easeF = easeInOut2, hitAt = 0.72;
     if (victim && fx) {
       if (typ === 5) { hgt = 0.12; d = 260 + dist * 22; easeF = (k) => k * k * (2.2 - 1.2 * k); hitAt = 0.82; }      // 车: dash
       else if (typ === 6) { hgt = 1.5 + Math.min(0.8, dist * 0.1); d = 520 + dist * 20; hitAt = 0.86; }              // 炮: leap
@@ -519,6 +527,8 @@ export class Board3D {
     return new Promise(res => {
       this.tweens.push({ t0: this._now(), dur: d, step: (k) => {
         const e = easeF(k);
+        // 落子 sound: fire ~12 ms before contact so audio output latency lands it on the touch
+        if (!landed && !victim && k * d >= d - 12) { landed = true; if (o.onLand) o.onLand(); }
         g.position.lerpVectors(a, b, e);
         g.position.y = TOP + (a.y - TOP) * (1 - e) + Math.sin(Math.PI * e) * hgt;
         // 车 leans into the dash, 炮 spins a little in the air
@@ -677,16 +687,16 @@ export class Board3D {
       const g = c.getContext('2d');
       g.font = (/[0-9]/.test(txt) ? '700 70px Georgia,serif' : '700 72px ' + KAI);
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color;
-      g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 3; g.shadowOffsetY = 2;
+      g.shadowColor = 'rgba(255,246,222,0.6)'; g.shadowBlur = 0; g.shadowOffsetX = 2; g.shadowOffsetY = 2;
       g.save(); g.translate(48, 50); g.scale(1, 1.22); g.fillText(txt, 0, 2); g.restore();
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.44).rotateX(-Math.PI / 2),
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.28).rotateX(-Math.PI / 2),
         new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0.92, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
       return m;
     };
     for (let x = 0; x < 9; x++) {
-      const r = mk(RED_N[x], '#f3cf86'); r.position.set(x - 4, TOP + 0.096, BD / 2 - 0.25); this.rulerGroup.add(r);
-      const b = mk(String(x + 1), '#e9c47c'); b.position.set(x - 4, TOP + 0.096, -(BD / 2 - 0.25)); this.rulerGroup.add(b);
+      const r = mk(RED_N[x], '#6e4524'); r.position.set(x - 4, TOP + 0.003, BD / 2 - FW_ - 0.16); this.rulerGroup.add(r);
+      const b = mk(String(x + 1), '#6e4524'); b.position.set(x - 4, TOP + 0.003, -(BD / 2 - FW_ - 0.16)); this.rulerGroup.add(b);
     }
   }
   setRuler(on) { this.rulerGroup.visible = !!on; this.dirty = true; }
@@ -720,11 +730,11 @@ export class Board3D {
 
   setLift(sq) {
     for (const [s, g] of this.pieces) {
-      const want = s === sq ? 0.22 : 0;
+      const want = s === sq ? 0.2 : 0;
       if (g.userData.lift !== want) {
         const from = g.userData.lift || 0;
         g.userData.lift = want;
-        this.tweens.push({ t0: this._now(), dur: want ? 190 : 140, step: (k) => {
+        this.tweens.push({ t0: this._now(), dur: want ? 160 : 130, step: (k) => {
           const y = from + (want - from) * (want ? easeOutBack(k) : easeOut(k));
           g.position.y = TOP + y;
           g.userData.ao.position.y = 0.004 - y;
@@ -814,12 +824,12 @@ export class Board3D {
     const top = this.view.tilt === 'top';
     // 立体: ~57-60 degrees from vertical, like sitting at the table. 俯视: straight down.
     const ov = window.__cam || {};
-    const polar = top ? 0.02 : (ov.polar || (portrait ? 0.8 : 0.86));
+    const polar = top ? 0.02 : (ov.polar || (portrait ? 0.45 : 0.62));
     if (portrait) {
       // fix the horizontal field of view so the framing depends only on the width
-      const hfov = (top ? 40 : (ov.hfov || 22)) * Math.PI / 180;
+      const hfov = (top ? 40 : (ov.hfov || 28)) * Math.PI / 180;
       cam.fov = 2 * Math.atan(Math.tan(hfov / 2) / cam.aspect) * 180 / Math.PI;
-    } else cam.fov = top ? 34 : (ov.fov || 28);
+    } else cam.fov = top ? 34 : (ov.fov || 30);
     const slackUse = ov.slack != null ? ov.slack : (this.slackUse != null ? this.slackUse : 0.55);
     cam.updateProjectionMatrix();
     const az = this.view.az;
