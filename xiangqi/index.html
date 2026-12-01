@@ -52,6 +52,7 @@ html,body{height:100%;background:#120a05;color:var(--ink);overflow:hidden;
 @keyframes spin{to{transform:rotate(360deg)}}
 .pinfo{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
 .ptray{display:flex;align-items:center;gap:2px;min-height:20px;overflow:hidden}
+.ptray:empty{display:none}
 .ptray .none{font-size:11px;color:#8d7658;letter-spacing:1px}
 .pname{font-size:15px;font-weight:700;color:var(--ink);text-shadow:0 1px 2px #000;white-space:nowrap}
 .pname em{font-style:normal;font-weight:600;color:var(--gold);font-size:12px;margin-left:5px}
@@ -60,8 +61,8 @@ html,body{height:100%;background:#120a05;color:var(--ink);overflow:hidden;
 .psub .t i{font-style:normal;animation:blink 1.2s infinite}
 .psub .t i:nth-child(2){animation-delay:.2s}.psub .t i:nth-child(3){animation-delay:.4s}
 @keyframes blink{0%,100%{opacity:.2}50%{opacity:1}}
-.pclock{margin-left:auto;flex-shrink:0;text-align:right;font-size:11px;color:#b89c72;line-height:1.3;text-shadow:0 1px 2px #000}
-.pclock b{display:block;font-size:17px;color:var(--ink);font-variant-numeric:tabular-nums;font-weight:700}
+.pclock{margin-left:auto;flex-shrink:0;align-self:center;white-space:nowrap;font-size:11px;color:#a8906a;line-height:16px;padding:1px 7px;border-radius:9px;background:rgba(0,0,0,.28);border:1px solid rgba(232,197,122,.14)}
+.pclock b{display:inline;margin-left:4px;font-size:12.5px;color:#d9c6a4;font-variant-numeric:tabular-nums;font-weight:600;letter-spacing:.3px}
 .player.turn .pclock b{color:#ffd36a}
 .plast{font-size:12px;color:#d8c4a4;white-space:nowrap}
 .cap{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;flex-shrink:0;

@@ -117,7 +117,7 @@ function updateChrome(st) {
     el.classList.toggle('thinking', isAi && busyAi);
     // captured: pieces this side has taken
     const taken = state.pos.hist.filter(h => h.cap && X.sideOf(h.cap) !== side).map(h => h.cap);
-    tray.innerHTML = taken.length ? taken.map(p => '<span class="cap ' + (X.sideOf(p) === X.RED ? 'r' : 'b') + '">' + X.charOf(p) + '</span>').join('') : '<span class="none">吃子 —</span>';
+    tray.innerHTML = taken.length ? taken.map(p => '<span class="cap ' + (X.sideOf(p) === X.RED ? 'r' : 'b') + '">' + X.charOf(p) + '</span>').join('') : '';
     let html = '';
     if (isAi && busyAi) html = '<span class="t">' + (ai.pfState === 'loading' && state.thinking ? aiStatusText() : (state.aiMoving ? '落子中' : '思考中') + '<i>.</i><i>.</i><i>.</i>') + '</span>' + html;
     else if (!html && myTurn && !(state.mode === 'ai' && isAi)) html = '<span class="t" style="color:#d8c4a4">轮到' + (state.mode === 'ai' ? '你' : sideName(side)) + '走棋</span>';
@@ -538,7 +538,7 @@ function placeCards(lay) {
   const top = $('plTop'), bot = $('plBot'), wrap = $('boardWrap'), side = $('side');
   if (desktop) {
     if (top.parentNode !== side) { side.insertBefore(top, side.firstChild); side.appendChild(bot); }
-    top.style.top = bot.style.top = bot.style.bottom = '';
+    top.style.top = top.style.bottom = bot.style.top = bot.style.bottom = '';
     return;
   }
   if (top.parentNode !== wrap) { wrap.insertBefore(top, $('fx')); wrap.insertBefore(bot, $('fx')); }
@@ -547,7 +547,8 @@ function placeCards(lay) {
   const h = top.offsetHeight || 70, gap = 8;
   const t = Math.max(6, Math.min(lay.top - h - gap, lay.H * 0.3));
   const b = Math.min(lay.H - h - 6, Math.max(lay.bottom + gap, lay.H * 0.62));
-  top.style.top = Math.round(t) + 'px';
+  // top plate is anchored by its bottom edge so a captured-stones row appearing later grows it upward, away from the board
+  top.style.top = 'auto'; top.style.bottom = Math.round((wrap.clientHeight || lay.H) - t - h) + 'px';
   bot.style.bottom = 'auto'; bot.style.top = Math.round(b) + 'px';
 }
 
