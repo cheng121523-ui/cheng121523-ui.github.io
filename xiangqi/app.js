@@ -42,8 +42,8 @@ function nearSide() {
 }
 
 function legalTargets() {
-  if (state.selected < 0) return [];
-  return state.pos.legalFrom(state.selected).map(X.mvTo);
+  if (state.selected < 0) return { dots: [], capsFree: [], capsRooted: [] };
+  return X.classifyTargets(state.pos, state.selected);
 }
 
 function threatSquares(st) {
@@ -59,17 +59,20 @@ function render(opts = {}) {
   if (board) {
     if (!opts.noSync) board.sync(state.pos.board);
     board.setNearSide(nearSide(), !opts.instant);
-    const tg = (!st.over && !state.thinking) ? legalTargets() : [];
+    // target markers only on the human's turn (never during AI think/move)
+    const humanTurn = !st.over && !state.thinking && !state.aiMoving && !(state.mode === 'ai' && state.pos.side !== state.humanSide);
+    const tg = humanTurn ? legalTargets() : { dots: [], capsFree: [], capsRooted: [] };
     const show = settings.hints;
     board.setMarkers({
-      dots: show ? tg.filter(s => !state.pos.board[s]) : [],
-      caps: show ? tg.filter(s => state.pos.board[s]) : [],
+      dots: show ? tg.dots : [],
+      capsFree: show ? tg.capsFree : [],
+      capsRooted: show ? tg.capsRooted : [],
       lastFrom: state.lastFrom, lastTo: state.lastTo,
       threats: threatSquares(st).filter(s => s !== state.selected),
       check: (st.check || (st.over && st.reason === 'mate')) ? state.pos.kingSq(state.pos.side) : -1
     });
     // dots are what picking prefers; keep them even when hidden so taps still land
-    if (!show) { board.dotSet = new Set(tg.filter(s => !state.pos.board[s])); board.capSet = new Set(tg.filter(s => state.pos.board[s])); }
+    if (!show) { board.dotSet = new Set(tg.dots); board.capSet = new Set(tg.capsFree.concat(tg.capsRooted)); }
     board.setLift(state.selected);
     if (state.hint) board.setHint(state.hint.from, state.hint.to); else board.clearHint();
   }
@@ -539,16 +542,25 @@ function placeCards(lay) {
   if (desktop) {
     if (top.parentNode !== side) { side.insertBefore(top, side.firstChild); side.appendChild(bot); }
     top.style.top = top.style.bottom = bot.style.top = bot.style.bottom = '';
+    if (board && board.reserveY) { board.reserveY = 0; board._place(); }
     return;
   }
   if (top.parentNode !== wrap) { wrap.insertBefore(top, $('fx')); wrap.insertBefore(bot, $('fx')); }
+  // reserve enough vertical room so plates (including a captured-stones row) never cover the board
+  const gap = 8;
+  const need = Math.max(top.offsetHeight || 58, bot.offsetHeight || 58) + gap + 4;
+  if (board && board.reserveY !== need) {
+    board.reserveY = need;
+    board._place();
+    lay = board.layout;
+  }
   lay = lay || (board && board.layout);
   if (!lay) return;
-  const h = top.offsetHeight || 70, gap = 8;
-  const t = Math.max(6, Math.min(lay.top - h - gap, lay.H * 0.3));
-  const b = Math.min(lay.H - h - 6, Math.max(lay.bottom + gap, lay.H * 0.62));
+  const th = top.offsetHeight || 58, bh = bot.offsetHeight || 58;
+  const t = Math.max(4, lay.top - th - gap);
+  const b = Math.min(lay.H - bh - 4, lay.bottom + gap);
   // top plate is anchored by its bottom edge so a captured-stones row appearing later grows it upward, away from the board
-  top.style.top = 'auto'; top.style.bottom = Math.round((wrap.clientHeight || lay.H) - t - h) + 'px';
+  top.style.top = 'auto'; top.style.bottom = Math.round((wrap.clientHeight || lay.H) - t - th) + 'px';
   bot.style.bottom = 'auto'; bot.style.top = Math.round(b) + 'px';
 }
 

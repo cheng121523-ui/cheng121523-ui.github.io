@@ -830,6 +830,32 @@ function perftDivide(pos, depth) {
   return { total: total, rows: rows };
 }
 
+
+// After a capture, can the opponent legally recapture on that square?
+// legalMoves on the post-move position already honours pins, 炮 screens, 马 legs,
+// 将 recapture and the flying general.
+function isRootedCapture(pos, m) {
+  if (!pos.board[mvTo(m)]) return false;
+  var to = mvTo(m);
+  pos.make(m);
+  var list = pos.legalMoves(), hit = false, i;
+  for (i = 0; i < list.length; i++) if (mvTo(list[i]) === to) { hit = true; break; }
+  pos.unmake();
+  return hit;
+}
+function classifyTargets(pos, from) {
+  var dots = [], capsFree = [], capsRooted = [], moves, i, m, to;
+  if (from == null || from < 0) return { dots: dots, capsFree: capsFree, capsRooted: capsRooted };
+  moves = pos.legalFrom(from);
+  for (i = 0; i < moves.length; i++) {
+    m = moves[i]; to = mvTo(m);
+    if (!pos.board[to]) dots.push(to);
+    else if (isRootedCapture(pos, m)) capsRooted.push(to);
+    else capsFree.push(to);
+  }
+  return { dots: dots, capsFree: capsFree, capsRooted: capsRooted };
+}
+
 return {
   RED: RED, BLACK: BLACK, EMPTY: EMPTY,
   K: K, A: A, B: B, N: N, R: R, C: C, P: P,
@@ -844,6 +870,8 @@ return {
   perft: perft,
   perftDivide: perftDivide,
   LEVELS: LEVELS,
-  attacksFrom: attacksFrom
+  attacksFrom: attacksFrom,
+  isRootedCapture: isRootedCapture,
+  classifyTargets: classifyTargets
 };
 });

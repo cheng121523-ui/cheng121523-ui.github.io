@@ -14,9 +14,9 @@ const PH = 0.27;                   // piece height (slim disc)
 const FW_ = 0.2;                   // frame width
 const KAI = '"XQKai","Kaiti SC","STKaiti","KaiTi","Noto Serif CJK SC","Songti SC",serif';
 
-const RED_INK = '#a61e12';
-const BLACK_INK = '#22160d';
-const RING_INK = '#7c4a22';
+const RED_INK = '#8a100c';
+const BLACK_INK = '#120c08';
+const RING_INK = '#6a3a16';
 // red: simplified; black: the classic 車/砲 forms so the two armies read apart at a glance
 const CHARS = { 1: ['', '帅', '仕', '相', '马', '车', '炮', '兵'], 2: ['', '将', '士', '象', '马', '車', '砲', '卒'] };
 
@@ -122,17 +122,17 @@ function engrave(g, mask, ink, d, wear = 0.12, seed = 1) {
   g.drawImage(inkC, 0, 0);
 }
 
-// Board top (classic): pale yellow-tan wood, thin brown lines, a bolder outer border, soft river calligraphy.
+// Board top: richer honey/amber wood, darker brown lines, a clearer 楚河 漢界.
 function boardTextures(renderer, size) {
   const W = size, H = Math.round(size * BD / BW);
   const u = W / BW;                         // px per cell
   const ox = MARGIN * u, oy = MARGIN * u;   // origin of line grid
-  const grain = woodCanvas(1024, Math.round(1024 * BD / BW), { light: [234, 198, 140], dark: [216, 172, 106], rings: 22, turb: 1.8, seed: 11, sx: 0.005, sy: 0.04 });
+  const grain = woodCanvas(1024, Math.round(1024 * BD / BW), { light: [218, 164, 92], dark: [178, 118, 52], rings: 22, turb: 1.8, seed: 11, sx: 0.005, sy: 0.04 });
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   g.drawImage(grain, 0, 0, W, H);
   const vg = g.createRadialGradient(W / 2, H * 0.48, W * 0.25, W / 2, H / 2, W * 0.8);
-  vg.addColorStop(0, 'rgba(255,246,222,0.10)'); vg.addColorStop(1, 'rgba(150,96,44,0.14)');
+  vg.addColorStop(0, 'rgba(255,214,140,0.07)'); vg.addColorStop(1, 'rgba(110,62,22,0.22)');
   g.fillStyle = vg; g.fillRect(0, 0, W, H);
 
   const bump = document.createElement('canvas'); bump.width = W >> 1; bump.height = H >> 1;
@@ -167,18 +167,18 @@ function boardTextures(renderer, size) {
   mg.lineWidth = lw * 2.6; mg.strokeRect(a0[0] - pad, a0[1] - pad, e0[0] - a0[0] + pad * 2, e0[1] - a0[1] + pad * 2);
   mg.lineWidth = lw * 1.15; mg.strokeRect(a0[0], a0[1], e0[0] - a0[0], e0[1] - a0[1]);
   // faint carved catch-light, then the brown line ink
-  g.drawImage(tinted(m, 'rgba(255,246,222,0.55)'), Math.max(1, u * 0.008), Math.max(1, u * 0.009));
-  g.drawImage(tinted(m, 'rgba(72,42,18,0.95)'), 0, 0);
-  // river: 楚河  漢界 in soft brown calligraphy (lighter than the lines, like printed lettering)
+  g.drawImage(tinted(m, 'rgba(255,230,190,0.28)'), Math.max(1, u * 0.008), Math.max(1, u * 0.009));
+  g.drawImage(tinted(m, 'rgba(48,24,8,0.98)'), 0, 0);
+  // river: 楚河  漢界 in a darker brown so it reads on the honey board
   const t = document.createElement('canvas'); t.width = W; t.height = H;
   const tg = t.getContext('2d');
   const ry = oy + 4.5 * u;
   tg.textAlign = 'center'; tg.textBaseline = 'middle'; tg.fillStyle = '#fff';
-  const fs = u * 0.64;
+  const fs = u * 0.68;
   tg.font = `${fs}px ${KAI}`;
   [['楚', 1.45], ['河', 2.55], ['漢', 5.45], ['界', 6.55]].forEach(([ch, x]) => { tg.save(); tg.translate(ox + x * u, ry); tg.scale(1, 1.1); tg.fillText(ch, 0, u * 0.03); tg.restore(); });
-  g.drawImage(tinted(t, 'rgba(255,246,222,0.45)'), Math.max(1, u * 0.006), Math.max(1, u * 0.007));
-  g.drawImage(tinted(t, 'rgba(104,72,42,0.72)'), 0, 0);
+  g.drawImage(tinted(t, 'rgba(255,228,180,0.28)'), Math.max(1, u * 0.006), Math.max(1, u * 0.007));
+  g.drawImage(tinted(t, 'rgba(72,40,16,0.92)'), 0, 0);
   b.drawImage(tinted(m, '#555'), 0, 0, bump.width, bump.height);
   b.drawImage(tinted(t, '#999'), 0, 0, bump.width, bump.height);
   return { map: texFrom(c, renderer), bump: texFrom(bump, renderer, false) };
@@ -199,7 +199,7 @@ function rosewoodTexture(renderer, w, h, seed) {
 // piece top (classic): light wood face, one dark carved ring, red / black carved character.
 let pieceGrain = null;
 function pieceTopTexture(renderer, side, typ, S, stretch = 1) {
-  if (!pieceGrain) pieceGrain = woodCanvas(512, 512, { light: [240, 198, 132], dark: [224, 174, 104], rings: 7, turb: 2.0, seed: 23, sx: 0.006, sy: 0.03 });
+  if (!pieceGrain) pieceGrain = woodCanvas(512, 512, { light: [236, 176, 104], dark: [204, 138, 68], rings: 7, turb: 2.0, seed: 23, sx: 0.006, sy: 0.03 });
   const c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d');
   const R = S / 2;
@@ -273,7 +273,7 @@ export class Board3D {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 2.5 : 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.93;
+    renderer.toneMappingExposure = 0.84;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.className = 'gl';
@@ -292,19 +292,19 @@ export class Board3D {
     this.view = { az: 0, azTarget: 0, tilt: opts.tilt || 'persp' };
 
     // lights: photographic warm key (upper-left, in front), soft sky fill, cool-warm rim from behind
-    const hemi = new THREE.HemisphereLight(0xfff4e4, 0x4a2a14, 0.6);
+    const hemi = new THREE.HemisphereLight(0xffefd4, 0x3a1c0c, 0.48);
     scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xffe8c8, 1.75);
+    const key = new THREE.DirectionalLight(0xffe0b0, 1.48);
     key.position.set(-9, 12, 4);
     key.castShadow = true;
     key.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
     const sc = key.shadow.camera; sc.left = -7.5; sc.right = 7.5; sc.top = 8; sc.bottom = -8; sc.near = 4; sc.far = 32;
     key.shadow.bias = -0.0005; key.shadow.normalBias = 0.025;
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0xffd8a8, 0.6);
+    const rim = new THREE.DirectionalLight(0xffd0a0, 0.5);
     rim.position.set(5, 5, -10);
     scene.add(rim);
-    const fill = new THREE.DirectionalLight(0xffe8d0, 0.35);
+    const fill = new THREE.DirectionalLight(0xffe0c0, 0.26);
     fill.position.set(8, 6, 8);
     scene.add(fill);
 
@@ -333,7 +333,7 @@ export class Board3D {
     const plinth = new THREE.Mesh(new RoundedBoxGeometry(BW - 0.3, 0.2, BD - 0.3, 3, 0.05), new THREE.MeshStandardMaterial({ color: 0x1e0d06, roughness: 0.6 }));
     plinth.position.y = -0.12 + 0.1; plinth.castShadow = true;
     scene.add(plinth);
-    const topMat = new THREE.MeshStandardMaterial({ map: bt.map, color: 0xf2ede6, bumpMap: bt.bump, bumpScale: 1.0, roughness: 0.55, metalness: 0 });
+    const topMat = new THREE.MeshStandardMaterial({ map: bt.map, color: 0xffffff, bumpMap: bt.bump, bumpScale: 1.0, roughness: 0.55, metalness: 0 });
     const top = new THREE.Mesh(new THREE.PlaneGeometry(BW - 0.12, BD - 0.12), topMat);
     top.rotation.x = -Math.PI / 2; top.position.y = TOP + 0.001; top.receiveShadow = true;
     scene.add(top);
@@ -372,7 +372,7 @@ export class Board3D {
       uv.needsUpdate = true; }
     this.capGeo = new THREE.CircleGeometry(this.capR, 56);
     this.capGeo.rotateX(-Math.PI / 2);
-    const bodyWood = woodCanvas(512, 64, { light: [216, 152, 82], dark: [176, 112, 52], rings: 4, turb: 2, seed: 41, sx: 0.02, sy: 0.4 });
+    const bodyWood = woodCanvas(512, 64, { light: [236, 148, 62], dark: [186, 96, 30], rings: 4, turb: 2, seed: 41, sx: 0.02, sy: 0.4 });
     { const g = bodyWood.getContext('2d'), lg = g.createLinearGradient(0, 0, 0, 64);
       // canvas top = lathe top (bevel): light catch, a thin dark chamfer line, darker toward the base
       lg.addColorStop(0, 'rgba(255,240,210,0.25)'); lg.addColorStop(0.12, 'rgba(255,240,210,0)'); lg.addColorStop(0.2, 'rgba(90,45,10,0.35)'); lg.addColorStop(0.26, 'rgba(90,45,10,0)');
@@ -396,9 +396,16 @@ export class Board3D {
     // faint copy drawn through stones so a destination hidden behind a tall stone still shows
     this.dotGhost = new THREE.MeshBasicMaterial({ color: 0x2fd35a, transparent: true, opacity: 0.38, depthWrite: false, depthTest: false });
     this.dotRim = new THREE.MeshBasicMaterial({ color: 0xf6ffe8, transparent: true, opacity: 0.55, depthWrite: false });
-    this.ringGeo = new THREE.RingGeometry(PR + 0.03, PR + 0.11, 48);
+    this.ringGeo = new THREE.RingGeometry(PR + 0.02, PR + 0.13, 48);
     this.lastGeo = new THREE.RingGeometry(PR + 0.02, PR + 0.12, 48); this.lastGeo.rotateX(-Math.PI / 2); this.ringGeo.rotateX(-Math.PI / 2);
-    this.capRingMat = new THREE.MeshBasicMaterial({ color: 0xe0281e, transparent: true, opacity: 0.95, depthWrite: false });
+    this.capRingMat = new THREE.MeshBasicMaterial({ color: 0xff5a18, transparent: true, opacity: 0.95, depthWrite: false });
+    this.freeRingMat = new THREE.MeshBasicMaterial({ color: 0x1ee86a, transparent: true, opacity: 0.96, depthWrite: false });
+    this.rootedRingMat = new THREE.MeshBasicMaterial({ color: 0xff5a18, transparent: true, opacity: 0.96, depthWrite: false });
+    this.freeGlowTex = radialTexture(renderer, 'rgba(30,255,110,0.72)', 'rgba(30,255,110,0)');
+    this.rootedGlowTex = radialTexture(renderer, 'rgba(255,90,20,0.48)', 'rgba(255,90,20,0)');
+    this.capGlowGeo = new THREE.PlaneGeometry(PR * 2.85, PR * 2.85); this.capGlowGeo.rotateX(-Math.PI / 2);
+    this.freeGlowMat = new THREE.MeshBasicMaterial({ map: this.freeGlowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.rootedGlowMat = new THREE.MeshBasicMaterial({ map: this.rootedGlowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     this.lastRingMat = new THREE.MeshBasicMaterial({ color: 0xffb020, transparent: true, opacity: 0.95, depthWrite: false });
     this.fromGeo = new THREE.RingGeometry(0.2, 0.28, 40); this.fromGeo.rotateX(-Math.PI / 2);
     this.glowTex = radialTexture(renderer, 'rgba(255,40,20,0.85)', 'rgba(255,40,20,0)');
@@ -751,7 +758,9 @@ export class Board3D {
   // markers: {dots:[sq], caps:[sq], lastFrom, lastTo, check: sq|-1}
   setMarkers(m) {
     const grp = this.markGroup;
-    this.dotSet = new Set(m.dots || []); this.capSet = new Set(m.caps || []);
+    const capsFree = m.capsFree || [];
+    const capsRooted = m.capsRooted || (m.caps || []);
+    this.dotSet = new Set(m.dots || []); this.capSet = new Set(capsFree.concat(capsRooted));
     while (grp.children.length) grp.remove(grp.children[0]);
     (m.dots || []).forEach(sq => {
       const v = sqToWorld(sq);
@@ -759,10 +768,13 @@ export class Board3D {
       const d = new THREE.Mesh(this.dotGeo, this.dotMat); d.position.set(v.x, TOP + 0.006, v.z); grp.add(d);
       const gh = new THREE.Mesh(this.dotGeo, this.dotGhost); gh.position.set(v.x, TOP + 0.007, v.z); gh.renderOrder = 20; grp.add(gh);
     });
-    (m.caps || []).forEach(sq => {
+    const ringAt = (sq, ringMat, glowMat) => {
       const v = sqToWorld(sq);
-      const r = new THREE.Mesh(this.ringGeo, this.capRingMat); r.position.set(v.x, TOP + 0.006, v.z); grp.add(r);
-    });
+      const glow = new THREE.Mesh(this.capGlowGeo, glowMat); glow.position.set(v.x, TOP + 0.004, v.z); grp.add(glow);
+      const r = new THREE.Mesh(this.ringGeo, ringMat); r.position.set(v.x, TOP + 0.008, v.z); grp.add(r);
+    };
+    capsFree.forEach(sq => ringAt(sq, this.freeRingMat, this.freeGlowMat));
+    capsRooted.forEach(sq => ringAt(sq, this.rootedRingMat, this.rootedGlowMat));
     if (m.lastTo >= 0) {
       const v = sqToWorld(m.lastTo);
       const r = new THREE.Mesh(this.lastGeo, this.lastRingMat); r.position.set(v.x, TOP + 0.005, v.z); grp.add(r);
@@ -843,7 +855,13 @@ export class Board3D {
     // the near board edge (its thickness) should be visible too
     pts.push(new THREE.Vector3(0, 0.0, (BD / 2 + 0.05) * sgn));
     const target = new THREE.Vector3(0, TOP, 0);
-    const mx = 0.985, my = 0.97;
+    const H = Math.max(1, this.container.clientHeight);
+    const desktop = window.matchMedia('(min-width:820px) and (min-aspect-ratio:1/1)').matches;
+    const reservePx = desktop ? 0 : (this.reserveY != null ? this.reserveY : 80);
+    const yPad = Math.max(0.015, reservePx / H);          // fraction of the view reserved at each edge
+    const yMax = 1 - 2 * yPad, yMin = -1 + 2 * yPad;      // NDC band the board must stay inside
+    const mx = 0.985, my = Math.max(0.02, (yMax - yMin) / 2);
+    const midY = (yMax + yMin) / 2;
     const fits = (dist, shift) => {
       const t = target.clone(); t.z += shift * Math.cos(az); t.x += shift * Math.sin(az);
       cam.position.set(t.x + Math.sin(az) * Math.sin(polar) * dist, t.y + Math.cos(polar) * dist, t.z + Math.cos(az) * Math.sin(polar) * dist);
@@ -857,22 +875,22 @@ export class Board3D {
         minY = Math.min(minY, v.y); maxY = Math.max(maxY, v.y);
         minX = Math.min(minX, v.x); maxX = Math.max(maxX, v.x);
       }
-      return { ok: okx && maxY - minY < my * 2, minY, maxY, minX, maxX };
+      return { ok: okx && maxY <= yMax + 1e-5 && minY >= yMin - 1e-5, minY, maxY, minX, maxX };
     };
-    // find closest distance that fits, re-centering vertically each time
+    // find closest distance that fits, re-centering vertically in the reserved band
     const center = (dist) => {
       let s0 = -6, s1 = 6;
-      for (let i = 0; i < 26; i++) { const m = (s0 + s1) / 2; const q = fits(dist, m); if ((q.maxY + q.minY) / 2 > 0) s1 = m; else s0 = m; }
+      for (let i = 0; i < 26; i++) { const m = (s0 + s1) / 2; const q = fits(dist, m); if ((q.maxY + q.minY) / 2 > midY) s1 = m; else s0 = m; }
       return (s0 + s1) / 2;
     };
     let lo = 3, hi = 80;
     for (let i = 0; i < 26; i++) { const mid = (lo + hi) / 2; if (fits(mid, center(mid)).ok) hi = mid; else lo = mid; }
     let shift = center(hi);
-    // when there is vertical slack, sit the board low in the view (table recedes above it)
+    // when there is vertical slack, sit the board low in the allowed band (table recedes above it)
     const r = fits(hi, shift);
-    const slack = my * 2 - (r.maxY - r.minY);
+    const slack = (yMax - yMin) - (r.maxY - r.minY);
     if (!top && slack > 0.02) {
-      const want = -my + 0.02;   // board bottom target
+      const want = yMin + 0.02;   // board bottom just above the reserved plate band
       let s0 = shift - 6, s1 = shift + 6;
       const dir = fits(hi, shift + 0.5).minY > fits(hi, shift).minY ? 1 : -1;   // which way moves the board up
       for (let i = 0; i < 26; i++) { const m = (s0 + s1) / 2; const q = fits(hi, m); if ((q.minY > want) === (dir > 0)) s1 = m; else s0 = m; }
