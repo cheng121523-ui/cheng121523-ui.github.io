@@ -547,8 +547,8 @@ function placeCards(lay) {
   }
   if (top.parentNode !== wrap) { wrap.insertBefore(top, $('fx')); wrap.insertBefore(bot, $('fx')); }
   // reserve enough vertical room so plates (including a captured-stones row) never cover the board
-  const gap = 8;
-  const need = Math.max(top.offsetHeight || 58, bot.offsetHeight || 58) + gap + 4;
+  const gap = 6;
+  const need = Math.max(top.offsetHeight || 44, bot.offsetHeight || 44) + gap + 2;
   if (board && board.reserveY !== need) {
     board.reserveY = need;
     board._place();
@@ -556,7 +556,7 @@ function placeCards(lay) {
   }
   lay = lay || (board && board.layout);
   if (!lay) return;
-  const th = top.offsetHeight || 58, bh = bot.offsetHeight || 58;
+  const th = top.offsetHeight || 44, bh = bot.offsetHeight || 44;
   const t = Math.max(4, lay.top - th - gap);
   const b = Math.min(lay.H - bh - 4, lay.bottom + gap);
   // top plate is anchored by its bottom edge so a captured-stones row appearing later grows it upward, away from the board

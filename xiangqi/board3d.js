@@ -857,7 +857,7 @@ export class Board3D {
     const target = new THREE.Vector3(0, TOP, 0);
     const H = Math.max(1, this.container.clientHeight);
     const desktop = window.matchMedia('(min-width:820px) and (min-aspect-ratio:1/1)').matches;
-    const reservePx = desktop ? 0 : (this.reserveY != null ? this.reserveY : 80);
+    const reservePx = desktop ? 0 : (this.reserveY != null ? this.reserveY : 56);
     const yPad = Math.max(0.015, reservePx / H);          // fraction of the view reserved at each edge
     const yMax = 1 - 2 * yPad, yMin = -1 + 2 * yPad;      // NDC band the board must stay inside
     const mx = 0.985, my = Math.max(0.02, (yMax - yMin) / 2);
