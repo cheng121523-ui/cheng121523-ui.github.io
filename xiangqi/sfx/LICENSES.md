@@ -1,4 +1,4 @@
-# Sound effects — credits & licenses (v11)
+# Sound effects — credits & licenses (v15)
 
 No audio from any other game or app is used. A public gameplay video was only *analysed* (timing/spectrum
 of a piece landing) as a reference; nothing from it is included.
@@ -22,15 +22,3 @@ CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/ (credit not required
 ## Synthesized parts
 The short brass/mallet/bell/gong/taiko/swoosh layers in `check`, `mate`, `win`, `lose`, `hint` are
 original synthesis made for this game (`tools/make_sfx.py`).
-
-## Voice lines (将军 / 绝杀 / 胜利 / 失败)
-Generated with **Fun-CosyVoice3-0.5B** (FunAudioLLM / Alibaba Tongyi Lab), instruction
-"say it as loudly as possible", voice-prompted with a synthetic male prompt made by **Kokoro-82M**
-(voice zm_yunjian) — no real person's voice is cloned. Takes were checked with Whisper.
-
-NOTICE:
-- Fun-CosyVoice3-0.5B — https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512 — Apache License 2.0
-  Code: https://github.com/FunAudioLLM/CosyVoice — Apache License 2.0
-- Kokoro-82M — Copyright hexgrad and contributors — Apache License 2.0 — https://huggingface.co/hexgrad/Kokoro-82M
-  (ONNX via sherpa-onnx `kokoro-multi-lang-v1_0`, https://github.com/k2-fsa/sherpa-onnx, Apache-2.0)
-- License text: https://www.apache.org/licenses/LICENSE-2.0
