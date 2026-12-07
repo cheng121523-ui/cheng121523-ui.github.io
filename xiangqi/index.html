@@ -145,6 +145,10 @@ html,body{height:100%;background:#120a05;color:var(--ink);overflow:hidden;
   border:1px solid #8a5a32;border-bottom:0;border-radius:20px 20px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom,0px));box-shadow:0 -8px 30px #000}
 .sheet h2{font-family:var(--kai);color:var(--gold);font-size:22px;text-align:center;letter-spacing:4px;margin-bottom:8px}
 .sheet h3{font-size:13px;color:#b89c72;font-weight:600;margin:12px 2px 6px}
+.themes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.th{appearance:none;border:2px solid #6a4426;border-radius:11px;background:rgba(0,0,0,.25);padding:4px;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--ink);font-family:inherit;font-size:12px;cursor:pointer}
+.th canvas{width:100%;height:auto;aspect-ratio:3/2;border-radius:7px;display:block}
+.th.on{border-color:#ffd36a;box-shadow:0 0 0 2px rgba(255,211,106,.35);color:#ffe08a}
 .seg{display:flex;background:rgba(0,0,0,.3);border:1px solid #6a4426;border-radius:11px;padding:3px;gap:3px}
 .seg button{appearance:none;flex:1;border:0;background:none;color:#d8c4a4;font-size:14px;font-family:inherit;min-height:34px;border-radius:8px;cursor:pointer}
 .seg button.on{background:linear-gradient(#b4321e,#7d160c);color:#fff;box-shadow:0 1px 3px #000}
@@ -213,6 +217,8 @@ html,body{height:100%;background:#120a05;color:var(--ink);overflow:hidden;
     <div id="optsPvp">
       <div class="srow"><div>轮流翻转棋盘<small>每步后把走棋方转到下方</small></div><label class="sw"><input type="checkbox" id="flipTurn"><span></span></label></div>
     </div>
+    <h3>棋盘</h3>
+    <div class="themes" id="segTheme"></div>
     <h3>显示与声音</h3>
     <div class="srow"><div>音效<small>落子、吃子、将军语音</small></div><label class="sw"><input type="checkbox" id="optSound"><span></span></label></div>
     <div class="srow"><div>显示走子提示<small>选中棋子后标出可走位置</small></div><label class="sw"><input type="checkbox" id="optHints"><span></span></label></div>

@@ -1,4 +1,4 @@
-var C='象棋-v13';
+var C='象棋-v14';
 var FILES=['./','index.html','engine.js','app.js','board3d.js','ai.js','sfx.js','sfx/select.mp3','sfx/move.mp3','sfx/capture.mp3','sfx/check.mp3','sfx/mate.mp3','sfx/win.mp3','sfx/lose.mp3','sfx/hint.mp3','sfx/start.mp3','jsworker.js','app2d.js',
 'vendor/three.module.min.js','vendor/RoundedBoxGeometry.js','vendor/RoomEnvironment.js','fonts/piece.woff',
 'engine/worker.js','engine/pikafish.js','engine/pikafish.wasm','engine/pikafish-nosimd.js','engine/pikafish-nosimd.wasm',
@@ -9,6 +9,18 @@ self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(func
 self.addEventListener('fetch',function(e){if(e.request.method!=='GET')return;
 var u=new URL(e.request.url);
 if(u.origin!==location.origin||/\.nnue$/.test(u.pathname))return;
+if(e.request.headers.has('range')&&/\.mp3$/.test(u.pathname)){e.respondWith(rangeMp3(e.request));return;}
 e.respondWith(caches.match(e.request,{ignoreSearch:true}).then(function(r){
 var net=fetch(e.request).then(function(n){if(n&&n.ok&&n.type==='basic'){var cp=n.clone();caches.open(C).then(function(c){c.put(e.request,cp);});}return n;}).catch(function(){return r;});
 return r||net;}));});
+
+// Safari/iOS <audio> asks for byte ranges and refuses a plain 200 from a service worker: answer with a proper 206 (also keeps HTMLAudio fallback working in the installed PWA)
+function rangeMp3(req){
+return caches.match(req,{ignoreSearch:true}).then(function(r){return r||fetch(new Request(req.url));}).then(function(r){
+if(!r||!r.ok)return r;
+return r.clone().arrayBuffer().then(function(ab){
+var m=/bytes=(\d*)-(\d*)/.exec(req.headers.get('range')||''),size=ab.byteLength,start=0,end=size-1;
+if(m){if(m[1]!==''){start=parseInt(m[1],10);if(m[2]!=='')end=Math.min(size-1,parseInt(m[2],10));}else if(m[2]!==''){start=Math.max(0,size-parseInt(m[2],10));}}
+if(start>=size||start>end)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+size}});
+return new Response(ab.slice(start,end+1),{status:206,statusText:'Partial Content',headers:{'Content-Type':'audio/mpeg','Accept-Ranges':'bytes','Content-Length':String(end-start+1),'Content-Range':'bytes '+start+'-'+end+'/'+size}});});
+}).catch(function(){return fetch(req);});}

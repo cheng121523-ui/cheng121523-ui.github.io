@@ -122,17 +122,152 @@ function engrave(g, mask, ink, d, wear = 0.12, seed = 1) {
   g.drawImage(inkC, 0, 0);
 }
 
+// ---------- board themes (all procedural: nothing is a copied bitmap) ----------
+const mix3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function pixelCanvas(w, h, fn) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'), img = g.createImageData(w, h), d = img.data;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const o = fn(x, y), i = (y * w + x) * 4;
+    d[i] = o[0]; d[i + 1] = o[1]; d[i + 2] = o[2]; d[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0); return c;
+}
+// polished stone: soft cloud + a few thin veins
+function stoneCanvas(w, h, o) {
+  const sc = o.scale || 0.006, seed = o.seed || 3;
+  return pixelCanvas(w, h, (x, y) => {
+    const n = fbm(x * sc, y * sc, seed, 4);
+    const w1 = fbm(x * sc * 1.1 + n * 2.2, y * sc * 1.1, seed + 9, 3);
+    const vein = Math.pow(1 - Math.abs(2 * w1 - 1), o.veinPow || 9) * (o.vein == null ? 1 : o.vein);
+    const w2 = fbm(x * sc * 2.4 - n * 1.4, y * sc * 2.4 + 5, seed + 21, 2);
+    const vein2 = Math.pow(1 - Math.abs(2 * w2 - 1), 14) * 0.45 * (o.vein == null ? 1 : o.vein);
+    const grain = (vnoise(x * 0.8, y * 0.8, seed + 5) - 0.5) * 0.05;
+    let c = mix3(o.dark, o.light, Math.max(0, Math.min(1, 0.25 + n * 0.8 + grain)));
+    c = mix3(c, o.veinC, Math.min(1, vein * 0.75 + vein2 * 0.6));
+    return c;
+  });
+}
+// woven felt: dense fine fibres + gentle mottling
+function feltCanvas(w, h, o) {
+  const seed = o.seed || 4;
+  return pixelCanvas(w, h, (x, y) => {
+    const m = fbm(x * 0.004, y * 0.004, seed, 3);
+    const f1 = vnoise(x * 0.9, y * 0.9, seed + 1), f2 = vnoise(x * 0.35 + 3, y * 1.1, seed + 2), f3 = vnoise(x * 1.2, y * 0.3, seed + 3);
+    const k = Math.max(0, Math.min(1, 0.42 + (m - 0.5) * 0.7 + (f1 - 0.5) * 0.28 + (f2 - 0.5) * 0.14 + (f3 - 0.5) * 0.1));
+    return mix3(o.dark, o.light, k);
+  });
+}
+// 宣纸: warm paper, long fibres, a faint ink wash band along the river and soft stains
+function paperCanvas(w, h, o) {
+  const seed = o.seed || 6;
+  return pixelCanvas(w, h, (x, y) => {
+    const m = fbm(x * 0.0035, y * 0.0035, seed, 4);
+    const fibA = vnoise(x * 0.015, y * 0.9, seed + 2), fibB = vnoise(x * 0.8, y * 0.012, seed + 3);
+    const speck = vnoise(x * 0.5, y * 0.5, seed + 4) > 0.93 ? 0.05 : 0;
+    let k = 0.58 + (m - 0.5) * 0.55 + (fibA - 0.5) * 0.14 + (fibB - 0.5) * 0.1 - speck;
+    // ink-wash hills drifting along both banks of the river
+    const ny = y / h, band = Math.exp(-Math.pow((ny - 0.5) / 0.055, 2));
+    const hills = fbm(x * 0.006, ny * 3.4, seed + 11, 3);
+    k -= band * (hills - 0.28) * 0.5 * (hills > 0.28 ? 1 : 0);
+    k = Math.max(0, Math.min(1, k));
+    return mix3(o.dark, o.light, k);
+  });
+}
+const WOOD = (light, dark, o) => (w, h, seed) => woodCanvas(w, h, Object.assign({ light, dark, rings: 12, turb: 2, seed, sx: 0.01, sy: 0.1 }, o || {}));
+const TABLE = (kind, a, b, seed) => () => {
+  if (kind === 'wood') return woodCanvas(512, 512, { light: a, dark: b, rings: 15, turb: 1.8, seed, sx: 0.008, sy: 0.08 });
+  if (kind === 'felt') return feltCanvas(512, 512, { light: a, dark: b, seed });
+  return stoneCanvas(512, 512, { light: a, dark: b, veinC: a, vein: 0.25, seed, scale: 0.012 });
+};
+export const THEMES = {
+  honey: {
+    name: '蜜色木纹', swatch: ['#dba45c', '#6a2c18'],
+    surface: (w, h) => woodCanvas(w, h, { light: [218, 164, 92], dark: [178, 118, 52], rings: 22, turb: 1.8, seed: 11, sx: 0.005, sy: 0.04 }),
+    vig: ['rgba(255,214,140,0.07)', 'rgba(110,62,22,0.22)'],
+    ink: 'rgba(48,24,8,0.98)', catch: 'rgba(255,230,190,0.28)', river: 'rgba(72,40,16,0.92)', riverCatch: 'rgba(255,228,180,0.28)',
+    frame: WOOD([150, 92, 46], [98, 54, 24], { fiberX: 0.6, rings: 10, turb: 2.2, sy: 0.12 }), side: WOOD([150, 92, 46], [98, 54, 24], { fiberX: 0.6, rings: 10, turb: 2.2, sy: 0.12 }),
+    table: TABLE('wood', [92, 44, 26], [44, 18, 10], 5), tableRepeat: 20, bg: 0x120805, pool: [8, 3, 1], plinth: 0x1e0d06, groove: 0x1a0804,
+    ruler: '#6e4524', rulerCatch: 'rgba(255,246,222,0.6)', bump: 1.0, rough: 0.55, dot: 0x1f8a3c
+  },
+  rosewood: {
+    name: '紫檀', swatch: ['#4a2326', '#171012'],
+    surface: (w, h) => woodCanvas(w, h, { light: [104, 52, 46], dark: [58, 26, 28], rings: 26, turb: 1.5, seed: 31, sx: 0.005, sy: 0.04 }),
+    vig: ['rgba(190,100,80,0.07)', 'rgba(10,2,4,0.35)'],
+    ink: 'rgba(222,178,98,0.97)', catch: 'rgba(0,0,0,0.45)', river: 'rgba(226,184,104,0.92)', riverCatch: 'rgba(0,0,0,0.4)',
+    frame: WOOD([60, 28, 28], [30, 12, 14], { fiberX: 0.6 }), side: WOOD([60, 28, 28], [30, 12, 14], { fiberX: 0.6, rings: 10, sy: 0.12 }),
+    table: TABLE('wood', [44, 30, 34], [18, 10, 14], 17), tableRepeat: 20, bg: 0x0a0506, pool: [3, 1, 2], plinth: 0x110809, groove: 0x080304,
+    ruler: '#dcb668', rulerCatch: 'rgba(0,0,0,0.5)', bump: 0.8, rough: 0.42, dot: 0x58e07a
+  },
+  maple: {
+    name: '枫木', swatch: ['#ecd3a0', '#8a6a44'],
+    surface: (w, h) => woodCanvas(w, h, { light: [238, 208, 150], dark: [206, 168, 106], rings: 34, turb: 1.1, seed: 47, sx: 0.004, sy: 0.03 }),
+    vig: ['rgba(255,240,200,0.06)', 'rgba(140,100,50,0.2)'],
+    ink: 'rgba(52,32,14,0.97)', catch: 'rgba(255,248,226,0.3)', river: 'rgba(78,50,22,0.92)', riverCatch: 'rgba(255,248,226,0.3)',
+    frame: WOOD([186, 140, 84], [128, 86, 44], { fiberX: 0.6 }), side: WOOD([186, 140, 84], [128, 86, 44], { fiberX: 0.6, rings: 10, sy: 0.12 }),
+    table: TABLE('wood', [120, 82, 52], [68, 42, 26], 23), tableRepeat: 20, bg: 0x1a110a, pool: [14, 8, 4], plinth: 0x4a3220, groove: 0x35220f,
+    ruler: '#7a5630', rulerCatch: 'rgba(255,250,232,0.6)', bump: 0.9, rough: 0.5, dot: 0x1a7a34
+  },
+  marble: {
+    name: '青石', swatch: ['#8a9aa2', '#2a343c'],
+    surface: (w, h) => stoneCanvas(w, h, { light: [186, 200, 204], dark: [118, 138, 148], veinC: [110, 130, 142], vein: 0.6, seed: 53, scale: 0.0045 }),
+    vig: ['rgba(230,240,246,0.06)', 'rgba(30,44,56,0.3)'],
+    ink: 'rgba(28,40,50,0.97)', catch: 'rgba(240,248,252,0.3)', river: 'rgba(36,52,66,0.92)', riverCatch: 'rgba(240,248,252,0.28)',
+    frame: (w, h, seed) => stoneCanvas(w, h, { light: [74, 86, 94], dark: [34, 42, 50], veinC: [150, 166, 174], vein: 0.5, seed, scale: 0.01 }),
+    side: (w, h, seed) => stoneCanvas(w, h, { light: [74, 86, 94], dark: [34, 42, 50], veinC: [150, 166, 174], vein: 0.5, seed, scale: 0.01 }),
+    table: TABLE('stone', [60, 70, 78], [24, 30, 36], 29), tableRepeat: 14, bg: 0x090c0f, pool: [2, 4, 6], plinth: 0x141a20, groove: 0x0b1015,
+    ruler: '#3a4c5a', rulerCatch: 'rgba(240,248,252,0.55)', bump: 0.6, rough: 0.3, dot: 0x1a7a38
+  },
+  felt: {
+    name: '墨绿呢面', swatch: ['#2f5d44', '#0e1a14'],
+    surface: (w, h) => feltCanvas(w, h, { light: [58, 112, 82], dark: [28, 70, 50], seed: 61 }),
+    vig: ['rgba(120,200,150,0.06)', 'rgba(4,20,12,0.38)'],
+    ink: 'rgba(238,228,194,0.96)', catch: 'rgba(0,0,0,0.35)', river: 'rgba(240,230,196,0.92)', riverCatch: 'rgba(0,0,0,0.3)',
+    frame: WOOD([86, 52, 30], [46, 26, 14], { fiberX: 0.6 }), side: WOOD([86, 52, 30], [46, 26, 14], { fiberX: 0.6, rings: 10, sy: 0.12 }),
+    table: TABLE('felt', [34, 54, 44], [14, 24, 19], 37), tableRepeat: 16, bg: 0x060d09, pool: [1, 5, 3], plinth: 0x0e1812, groove: 0x07100b,
+    ruler: '#e8dcb2', rulerCatch: 'rgba(0,0,0,0.45)', bump: 0.25, rough: 0.97, dot: 0xf4e46a
+  },
+  paper: {
+    name: '宣纸水墨', swatch: ['#efe3c6', '#2a2724'],
+    surface: (w, h) => paperCanvas(w, h, { light: [246, 238, 216], dark: [206, 190, 156], seed: 71 }),
+    vig: ['rgba(255,250,236,0.05)', 'rgba(120,96,60,0.22)'],
+    ink: 'rgba(24,20,18,0.96)', catch: 'rgba(0,0,0,0)', river: 'rgba(30,26,24,0.9)', riverCatch: 'rgba(0,0,0,0)', inkBlur: true,
+    frame: WOOD([44, 38, 36], [18, 15, 15], { fiberX: 0.6, rings: 8, sy: 0.12 }), side: WOOD([44, 38, 36], [18, 15, 15], { fiberX: 0.6, rings: 8, sy: 0.12 }),
+    table: TABLE('stone', [66, 62, 60], [26, 24, 24], 43), tableRepeat: 14, bg: 0x0c0b0a, pool: [3, 3, 3], plinth: 0x161412, groove: 0x0c0a09,
+    ruler: '#4a403a', rulerCatch: 'rgba(0,0,0,0)', bump: 0.15, rough: 0.92, dot: 0x1a7a38
+  }
+};
+export const THEME_ORDER = ['honey', 'rosewood', 'maple', 'marble', 'felt', 'paper'];
+// small preview of a theme (a few grid lines on its surface) for the settings row
+export function themeThumb(id, w = 96, h = 64) {
+  const t = THEMES[id] || THEMES.honey;
+  const base = t.surface(w * 2, h * 2);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.drawImage(base, 0, 0, w, h);
+  const vg = g.createRadialGradient(w / 2, h / 2, w * 0.2, w / 2, h / 2, w * 0.75); vg.addColorStop(0, t.vig[0]); vg.addColorStop(1, t.vig[1]);
+  g.fillStyle = vg; g.fillRect(0, 0, w, h);
+  g.strokeStyle = t.ink; g.lineWidth = 1.2; g.beginPath();
+  for (let i = 0; i < 4; i++) { const y = 10 + i * 14; g.moveTo(10, y); g.lineTo(w - 10, y); }
+  for (let i = 0; i < 6; i++) { const x = 10 + i * ((w - 20) / 5); g.moveTo(x, 10); g.lineTo(x, h - 10); }
+  g.stroke(); g.strokeRect(6.5, 6.5, w - 13, h - 13);
+  // a stone, so contrast with the pieces is visible at a glance
+  g.fillStyle = '#e8b878'; g.strokeStyle = '#6a3a16'; g.lineWidth = 1.5; g.beginPath(); g.arc(w * 0.62, h * 0.5, 9, 0, 6.283); g.fill(); g.stroke();
+  g.fillStyle = '#9a1c14'; g.font = '700 11px "Kaiti SC","STKaiti",serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('帅', w * 0.62, h * 0.5 + 1);
+  return c;
+}
+
 // Board top: richer honey/amber wood, darker brown lines, a clearer 楚河 漢界.
-function boardTextures(renderer, size) {
+function boardTextures(renderer, size, th) {
   const W = size, H = Math.round(size * BD / BW);
   const u = W / BW;                         // px per cell
   const ox = MARGIN * u, oy = MARGIN * u;   // origin of line grid
-  const grain = woodCanvas(1024, Math.round(1024 * BD / BW), { light: [218, 164, 92], dark: [178, 118, 52], rings: 22, turb: 1.8, seed: 11, sx: 0.005, sy: 0.04 });
+  const grain = th.surface(1024, Math.round(1024 * BD / BW));
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   g.drawImage(grain, 0, 0, W, H);
   const vg = g.createRadialGradient(W / 2, H * 0.48, W * 0.25, W / 2, H / 2, W * 0.8);
-  vg.addColorStop(0, 'rgba(255,214,140,0.07)'); vg.addColorStop(1, 'rgba(110,62,22,0.22)');
+  vg.addColorStop(0, th.vig[0]); vg.addColorStop(1, th.vig[1]);
   g.fillStyle = vg; g.fillRect(0, 0, W, H);
 
   const bump = document.createElement('canvas'); bump.width = W >> 1; bump.height = H >> 1;
@@ -167,8 +302,9 @@ function boardTextures(renderer, size) {
   mg.lineWidth = lw * 2.6; mg.strokeRect(a0[0] - pad, a0[1] - pad, e0[0] - a0[0] + pad * 2, e0[1] - a0[1] + pad * 2);
   mg.lineWidth = lw * 1.15; mg.strokeRect(a0[0], a0[1], e0[0] - a0[0], e0[1] - a0[1]);
   // faint carved catch-light, then the brown line ink
-  g.drawImage(tinted(m, 'rgba(255,230,190,0.28)'), Math.max(1, u * 0.008), Math.max(1, u * 0.009));
-  g.drawImage(tinted(m, 'rgba(48,24,8,0.98)'), 0, 0);
+  g.drawImage(tinted(m, th.catch), Math.max(1, u * 0.008), Math.max(1, u * 0.009));
+  if (th.inkBlur) { g.save(); g.shadowColor = 'rgba(24,20,18,0.5)'; g.shadowBlur = Math.max(2, u * 0.035); g.drawImage(tinted(m, th.ink), 0, 0); g.restore(); }
+  g.drawImage(tinted(m, th.ink), 0, 0);
   // river: 楚河  漢界 in a darker brown so it reads on the honey board
   const t = document.createElement('canvas'); t.width = W; t.height = H;
   const tg = t.getContext('2d');
@@ -177,18 +313,18 @@ function boardTextures(renderer, size) {
   const fs = u * 0.68;
   tg.font = `${fs}px ${KAI}`;
   [['楚', 1.45], ['河', 2.55], ['漢', 5.45], ['界', 6.55]].forEach(([ch, x]) => { tg.save(); tg.translate(ox + x * u, ry); tg.scale(1, 1.1); tg.fillText(ch, 0, u * 0.03); tg.restore(); });
-  g.drawImage(tinted(t, 'rgba(255,228,180,0.28)'), Math.max(1, u * 0.006), Math.max(1, u * 0.007));
-  g.drawImage(tinted(t, 'rgba(72,40,16,0.92)'), 0, 0);
+  g.drawImage(tinted(t, th.riverCatch), Math.max(1, u * 0.006), Math.max(1, u * 0.007));
+  if (th.inkBlur) { g.save(); g.shadowColor = 'rgba(24,20,18,0.45)'; g.shadowBlur = Math.max(2, u * 0.04); g.drawImage(tinted(t, th.river), 0, 0); g.restore(); }
+  g.drawImage(tinted(t, th.river), 0, 0);
   b.drawImage(tinted(m, '#555'), 0, 0, bump.width, bump.height);
   b.drawImage(tinted(t, '#999'), 0, 0, bump.width, bump.height);
   return { map: texFrom(c, renderer), bump: texFrom(bump, renderer, false) };
 }
 
-function tableTexture(renderer) {
-  const c = woodCanvas(512, 512, { light: [92, 44, 26], dark: [44, 18, 10], rings: 15, turb: 1.8, seed: 5, sx: 0.008, sy: 0.08 });
-  const t = texFrom(c, renderer);
+function tableTexture(renderer, th) {
+  const t = texFrom(th.table(), renderer);
   t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
-  t.repeat.set(20, 20);
+  t.repeat.set(th.tableRepeat, th.tableRepeat);
   return t;
 }
 function rosewoodTexture(renderer, w, h, seed) {
@@ -281,8 +417,10 @@ export class Board3D {
     this.renderer = renderer;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x120805);
-    scene.fog = new THREE.Fog(0x120805, 20, 38);
+    const th0 = THEMES[opts.theme] || THEMES.honey;
+    this.themeId = THEMES[opts.theme] ? opts.theme : 'honey';
+    scene.background = new THREE.Color(th0.bg);
+    scene.fog = new THREE.Fog(th0.bg, 20, 38);
     this.scene = scene;
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -309,40 +447,48 @@ export class Board3D {
     scene.add(fill);
 
     // table + a soft pool of light around the board (edges fall off into shadow)
-    const tableMat = new THREE.MeshStandardMaterial({ map: tableTexture(renderer), roughness: 0.55, metalness: 0 });
+    const tableMat = new THREE.MeshStandardMaterial({ map: tableTexture(renderer, th0), roughness: 0.55, metalness: 0 });
+    this.tableMat = tableMat;
     const table = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), tableMat);
     table.rotation.x = -Math.PI / 2; table.position.y = -0.12; table.receiveShadow = true;
     scene.add(table);
     const pc = document.createElement('canvas'); pc.width = pc.height = 256;
-    { const g = pc.getContext('2d'), rg = g.createRadialGradient(128, 128, 0, 128, 128, 128);
-      rg.addColorStop(0, 'rgba(8,3,1,0)'); rg.addColorStop(0.075, 'rgba(8,3,1,0)'); rg.addColorStop(0.16, 'rgba(8,3,1,0.55)'); rg.addColorStop(0.3, 'rgba(8,3,1,0.85)'); rg.addColorStop(1, 'rgba(8,3,1,0.92)');
-      g.fillStyle = rg; g.fillRect(0, 0, 256, 256); }
+    const drawPool = (rgb) => { const q = rgb.join(','), g = pc.getContext('2d'), rg = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+      g.clearRect(0, 0, 256, 256);
+      rg.addColorStop(0, `rgba(${q},0)`); rg.addColorStop(0.075, `rgba(${q},0)`); rg.addColorStop(0.16, `rgba(${q},0.55)`); rg.addColorStop(0.3, `rgba(${q},0.85)`); rg.addColorStop(1, `rgba(${q},0.92)`);
+      g.fillStyle = rg; g.fillRect(0, 0, 256, 256); };
+    drawPool(th0.pool);
     const poolTex = new THREE.CanvasTexture(pc); poolTex.colorSpace = THREE.SRGBColorSpace;
+    this._drawPool = drawPool; this.poolTex = poolTex;
     const pool = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, fog: false }));
     pool.position.y = -0.115; scene.add(pool);
 
     // board slab (rosewood sides) + dark plinth
-    const bt = boardTextures(renderer, mobile ? 2048 : 2560);
-    const sideTex = rosewoodTexture(renderer, 512, 128, 3);
+    const bt = boardTextures(renderer, mobile ? 2048 : 2560, th0);
+    this._texSize = mobile ? 2048 : 2560;
+    const sideTex = texFrom(th0.side(512, 128, 3), renderer);
     const slabMat = new THREE.MeshPhysicalMaterial({ map: sideTex, roughness: 0.5, metalness: 0, clearcoat: 0.3, clearcoatRoughness: 0.3 });
     const slab = new THREE.Mesh(new RoundedBoxGeometry(BW, BT - 0.06, BD, 5, 0.08), slabMat);
     slab.position.y = 0.06 + (BT - 0.06) / 2;
     slab.castShadow = true; slab.receiveShadow = true;
     scene.add(slab);
-    const plinth = new THREE.Mesh(new RoundedBoxGeometry(BW - 0.3, 0.2, BD - 0.3, 3, 0.05), new THREE.MeshStandardMaterial({ color: 0x1e0d06, roughness: 0.6 }));
+    const plinth = new THREE.Mesh(new RoundedBoxGeometry(BW - 0.3, 0.2, BD - 0.3, 3, 0.05), new THREE.MeshStandardMaterial({ color: th0.plinth, roughness: 0.6 }));
+    this.plinthMat = plinth.material;
     plinth.position.y = -0.12 + 0.1; plinth.castShadow = true;
     scene.add(plinth);
-    const topMat = new THREE.MeshStandardMaterial({ map: bt.map, color: 0xffffff, bumpMap: bt.bump, bumpScale: 1.0, roughness: 0.55, metalness: 0 });
+    const topMat = new THREE.MeshStandardMaterial({ map: bt.map, color: 0xffffff, bumpMap: bt.bump, bumpScale: th0.bump, roughness: th0.rough, metalness: 0 });
+    this.topMat = topMat; this.slabMat = slabMat;
     const top = new THREE.Mesh(new THREE.PlaneGeometry(BW - 0.12, BD - 0.12), topMat);
     top.rotation.x = -Math.PI / 2; top.position.y = TOP + 0.001; top.receiveShadow = true;
     scene.add(top);
     this.boardTop = top;
     // raised, polished rosewood frame with an inner groove
-    const frameTex = rosewoodTexture(renderer, 1024, 64, 9);
+    const frameTex = texFrom(th0.frame(1024, 64, 9), renderer);
     frameTex.wrapS = frameTex.wrapT = THREE.RepeatWrapping;
     const frameMat = new THREE.MeshPhysicalMaterial({ map: frameTex, roughness: 0.45, metalness: 0, clearcoat: 0.4, clearcoatRoughness: 0.3 });
-    const grooveMat = new THREE.MeshStandardMaterial({ color: 0x1a0804, roughness: 0.8 });
+    const grooveMat = new THREE.MeshStandardMaterial({ color: th0.groove, roughness: 0.8 });
+    this.frameMat = frameMat; this.grooveMat = grooveMat;
     const FW = 0.2, FH = 0.05;
     const bars = [[0, -(BD / 2 - FW / 2), BW, FW], [0, BD / 2 - FW / 2, BW, FW], [-(BW / 2 - FW / 2), 0, FW, BD - 2 * FW], [BW / 2 - FW / 2, 0, FW, BD - 2 * FW]];
     bars.forEach(([x, z, w, d]) => {
@@ -392,7 +538,7 @@ export class Board3D {
     // markers
     this.markGroup = new THREE.Group(); scene.add(this.markGroup);
     this.dotGeo = new THREE.CircleGeometry(0.13, 32); this.dotGeo.rotateX(-Math.PI / 2);
-    this.dotMat = new THREE.MeshBasicMaterial({ color: 0x1f8a3c, transparent: true, opacity: 0.82, depthWrite: false });
+    this.dotMat = new THREE.MeshBasicMaterial({ color: th0.dot, transparent: true, opacity: 0.82, depthWrite: false });
     // faint copy drawn through stones so a destination hidden behind a tall stone still shows
     this.dotGhost = new THREE.MeshBasicMaterial({ color: 0x2fd35a, transparent: true, opacity: 0.38, depthWrite: false, depthTest: false });
     this.dotRim = new THREE.MeshBasicMaterial({ color: 0xf6ffe8, transparent: true, opacity: 0.55, depthWrite: false });
@@ -689,12 +835,13 @@ export class Board3D {
   // 刻度线: file numbers along both edges (red: 九…一 from red's left, black: 1…9 from red's left)
   _buildRuler() {
     const RED_N = ['九', '八', '七', '六', '五', '四', '三', '二', '一'];
+    const th = THEMES[this.themeId] || THEMES.honey;
     const mk = (txt, color) => {
       const c = document.createElement('canvas'); c.width = c.height = 96;
       const g = c.getContext('2d');
       g.font = (/[0-9]/.test(txt) ? '700 70px Georgia,serif' : '700 72px ' + KAI);
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color;
-      g.shadowColor = 'rgba(255,246,222,0.6)'; g.shadowBlur = 0; g.shadowOffsetX = 2; g.shadowOffsetY = 2;
+      g.shadowColor = th.rulerCatch; g.shadowBlur = 0; g.shadowOffsetX = 2; g.shadowOffsetY = 2;
       g.save(); g.translate(48, 50); g.scale(1, 1.22); g.fillText(txt, 0, 2); g.restore();
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
       const m = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.28).rotateX(-Math.PI / 2),
@@ -702,9 +849,31 @@ export class Board3D {
       return m;
     };
     for (let x = 0; x < 9; x++) {
-      const r = mk(RED_N[x], '#6e4524'); r.position.set(x - 4, TOP + 0.003, BD / 2 - FW_ - 0.16); this.rulerGroup.add(r);
-      const b = mk(String(x + 1), '#6e4524'); b.position.set(x - 4, TOP + 0.003, -(BD / 2 - FW_ - 0.16)); this.rulerGroup.add(b);
+      const r = mk(RED_N[x], th.ruler); r.position.set(x - 4, TOP + 0.003, BD / 2 - FW_ - 0.16); this.rulerGroup.add(r);
+      const b = mk(String(x + 1), th.ruler); b.position.set(x - 4, TOP + 0.003, -(BD / 2 - FW_ - 0.16)); this.rulerGroup.add(b);
     }
+  }
+  // switch the board surface, frame, table and backdrop; safe at any time (pieces and markers are untouched)
+  setTheme(id) {
+    const th = THEMES[id]; if (!th || id === this.themeId) return;
+    this.themeId = id;
+    const R = this.renderer, old = [this.topMat.map, this.topMat.bumpMap, this.slabMat.map, this.frameMat.map, this.tableMat.map];
+    const bt = boardTextures(R, this._texSize, th);
+    this.topMat.map = bt.map; this.topMat.bumpMap = bt.bump; this.topMat.bumpScale = th.bump; this.topMat.roughness = th.rough;
+    this.slabMat.map = texFrom(th.side(512, 128, 3), R);
+    const ft = texFrom(th.frame(1024, 64, 9), R); ft.wrapS = ft.wrapT = THREE.RepeatWrapping; this.frameMat.map = ft;
+    this.tableMat.map = tableTexture(R, th);
+    [this.topMat, this.slabMat, this.frameMat, this.tableMat].forEach(m => { m.needsUpdate = true; });
+    this.plinthMat.color.setHex(th.plinth); this.grooveMat.color.setHex(th.groove);
+    this.scene.background.setHex(th.bg); this.scene.fog.color.setHex(th.bg);
+    this._drawPool(th.pool); this.poolTex.needsUpdate = true;
+    this.dotMat.color.setHex(th.dot);
+    old.forEach(t => { try { t && t.dispose(); } catch (e) {} });
+    // file numbers
+    const vis = this.rulerGroup.visible;
+    this.rulerGroup.children.slice().forEach(m => { this.rulerGroup.remove(m); try { m.material.map.dispose(); m.material.dispose(); m.geometry.dispose(); } catch (e) {} });
+    this._buildRuler(); this.rulerGroup.visible = vis;
+    this.dirty = true;
   }
   setRuler(on) { this.rulerGroup.visible = !!on; this.dirty = true; }
 

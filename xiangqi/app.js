@@ -1,12 +1,15 @@
 // 中国象棋 v5 — 3D board (Three.js) + Pikafish AI + original game sounds/effects.
 // Rules/status/notation: engine.js (window.Xiangqi).
-import { Board3D, webglAvailable, PIECE_FONTS, setPieceFont } from './board3d.js';
+import { Board3D, webglAvailable, PIECE_FONTS, setPieceFont, THEMES, THEME_ORDER, themeThumb } from './board3d.js';
 import { AI, LEVEL_CFG } from './ai.js';
 import { SFX } from './sfx.js';
 
 const X = window.Xiangqi;
 const LS = 'xiangqi_game_v1';
 const LS_SET = 'xiangqi_settings_v2';
+const LS_THEME = 'xiangqi_theme_v1';
+let themeId = 'honey';
+try { const t = localStorage.getItem(LS_THEME); if (t && THEMES[t]) themeId = t; } catch (e) {}
 const $ = (id) => document.getElementById(id);
 
 const state = {
@@ -289,12 +292,15 @@ async function applyMove(m, opts = {}) {
     board.setMarkers({ dots: [], caps: [], lastFrom: -1, lastTo: -1, check: -1 });
     updateChrome(gameOver());
     if (opts.preLift) { board.setLift(from); await new Promise(r => setTimeout(r, opts.preLift)); }   // 对方提子
+    let sounded = false;
+    sfx.wake();                                   // the AI answers without a tap: bring a sleeping audio context back before the piece lands
     await board.animateMove(from, to, 340, {
       fx: settings.fx,
-      onHit: () => { sfx.play('capture'); fxCapture(to); },
-      onLand: () => { if (!cap) sfx.play('move'); }
+      onHit: () => { sounded = true; sfx.play('capture'); fxCapture(to); },
+      onLand: () => { if (!cap) { sounded = true; sfx.play('move'); } }
     });
     animating = false;
+    if (!sounded) sfx.play(cap ? 'capture' : 'move');   // safety net: every move makes exactly one 落子 / 吃子 sound
   } else if (!opts.instant) sfx.play(cap ? 'capture' : 'move');
   state.aiMoving = false;
   render({ noSync: false });
@@ -431,6 +437,24 @@ function setTilt(t) {
   if (t === state.tilt) return;
   state.tilt = t; if (board) board.setTilt(state.tilt); save(); render({ noSync: true });
 }
+function setTheme(id) {
+  if (!THEMES[id]) return;
+  themeId = id;
+  try { localStorage.setItem(LS_THEME, id); } catch (e) {}
+  if (board) board.setTheme(id);
+  document.querySelectorAll('#segTheme .th').forEach(b => b.classList.toggle('on', b.getAttribute('data-theme') === id));
+}
+function buildThemeRow() {
+  const host = $('segTheme'); if (!host) return;
+  host.innerHTML = '';
+  THEME_ORDER.forEach(id => {
+    const b = document.createElement('button'); b.className = 'th' + (id === themeId ? ' on' : ''); b.setAttribute('data-theme', id); b.type = 'button';
+    try { b.appendChild(themeThumb(id)); } catch (e) {}
+    const l = document.createElement('span'); l.textContent = THEMES[id].name; b.appendChild(l);
+    b.addEventListener('click', () => setTheme(id));
+    host.appendChild(b);
+  });
+}
 function applySettings() {
   sfx.setEnabled(settings.sound);
   if (board) { board.fx = settings.fx; board.setRuler(settings.ruler); }
@@ -512,9 +536,10 @@ async function boot() {
   try { const f = new FontFace('XQKai', pfm ? `url(fonts/cmp/${pf}.woff)` : 'url(fonts/piece.woff)'); document.fonts.add(f); await Promise.race([f.load(), new Promise(r => setTimeout(r, 2500))]); } catch (e) {}
   if (!webglAvailable()) { fallback2d(); return; }
   bindUi();
+  buildThemeRow();
   const tInit = performance.now();
   try {
-    board = new Board3D($('boardWrap'), { onPick: selectOrMove, onLayout: placeCards, tilt: state.tilt, slack: 0, preserve: /[?&]shot=1/.test(location.search) });
+    board = new Board3D($('boardWrap'), { onPick: selectOrMove, onLayout: placeCards, tilt: state.tilt, theme: themeId, slack: 0, preserve: /[?&]shot=1/.test(location.search) });
   } catch (e) { console.error(e); fallback2d(); return; }
   window.__xqInitMs = Math.round(performance.now() - tInit);
   $('loading').hidden = true;
@@ -525,7 +550,7 @@ async function boot() {
   maybeAi();
   window.__xq = {
     state, settings, board, ai, sfx, render, newGame: () => newGame(true), selectSq: selectOrMove, gameOver, maybeAi, hint,
-    playIccs: (s) => applyMove(X.parseIccs(s)),
+    playIccs: (s) => applyMove(X.parseIccs(s)), setTheme, get themeId() { return themeId; },
     playIccsInstant: (s) => applyMove(X.parseIccs(s), { instant: true }),
     loadFen: (fen) => { resetGame(); state.pos = new X.Position(fen); state.rootFen = state.pos.fen(); render({ instant: true }); },
     setMode: (m) => { state.mode = m; render(); }, setLevel: (n) => { state.level = n; warmAi(); render({ noSync: true }); },
