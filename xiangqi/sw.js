@@ -4,14 +4,20 @@ var FILES=['./','index.html','engine.js','app.js','board3d.js','ai.js','sfx.js',
 'engine/worker.js','engine/pikafish.js','engine/pikafish.wasm','engine/pikafish-nosimd.js','engine/pikafish-nosimd.wasm',
 'manifest.webmanifest','apple-touch-icon.png','icon-512.png'];
 // engine/pikafish.nnue (~50MB) is NOT handled here: engine/worker.js downloads it with progress and keeps it in its own Cache ("xiangqi-nnue-…").
-self.addEventListener('install',function(e){e.waitUntil(caches.open(C).then(function(c){return c.addAll(FILES);}).then(function(){return self.skipWaiting();}));});
+// Install: fetch every file straight from the network (cache:'reload') so a stale HTTP-cache copy of the previous version, or a partial 206
+// entry left by <audio> preloading, can never end up in the new cache (c.addAll() rejects on a 206 and the whole install used to fail).
+function addOne(c,f){
+return fetch(new Request(f,{cache:'reload'})).then(function(r){
+if(r.status===200)return c.put(f,r);
+return fetch(new Request(f+(f.indexOf('?')<0?'?':'&')+'sw='+Date.now(),{cache:'reload'})).then(function(r2){if(r2.status===200)return c.put(f,r2);throw new Error(f+' '+r2.status);});});}
+self.addEventListener('install',function(e){e.waitUntil(caches.open(C).then(function(c){return Promise.all(FILES.map(function(f){return addOne(c,f).catch(function(err){if(/\.mp3$/.test(f))return;throw err;});}));}).then(function(){return self.skipWaiting();}));});
 self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return k!==C&&k.indexOf('xiangqi-nnue-')!==0;}).map(function(k){return caches.delete(k);}));}).then(function(){return self.clients.claim();}));});
 self.addEventListener('fetch',function(e){if(e.request.method!=='GET')return;
 var u=new URL(e.request.url);
 if(u.origin!==location.origin||/\.nnue$/.test(u.pathname))return;
 if(e.request.headers.has('range')&&/\.mp3$/.test(u.pathname)){e.respondWith(rangeMp3(e.request));return;}
 e.respondWith(caches.match(e.request,{ignoreSearch:true}).then(function(r){
-var net=fetch(e.request).then(function(n){if(n&&n.ok&&n.type==='basic'){var cp=n.clone();caches.open(C).then(function(c){c.put(e.request,cp);});}return n;}).catch(function(){return r;});
+var net=fetch(e.request).then(function(n){if(n&&n.status===200&&n.type==='basic'){var cp=n.clone();caches.open(C).then(function(c){c.put(e.request,cp);});}return n;}).catch(function(){return r;});
 return r||net;}));});
 
 // Safari/iOS <audio> asks for byte ranges and refuses a plain 200 from a service worker: answer with a proper 206 (also keeps HTMLAudio fallback working in the installed PWA)
