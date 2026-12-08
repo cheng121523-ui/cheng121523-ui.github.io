@@ -1,20 +1,19 @@
 // 象棋 · 竞技版 — tournament-style shell (lobby → 对局 → 结算) around the same 3D board, rules engine and Pikafish AI
 // as /xiangqi/. Everything drawn/synthesised here is original (no third-party game assets).
-import { Board3D, webglAvailable, PIECE_FONTS, setPieceFont, THEMES, THEME_ORDER, themeThumb, BACKGROUNDS, BG_ORDER, bgThumb } from './board3d.js';
+import { Board3D, webglAvailable, PIECE_FONTS, setPieceFont, THEMES, THEME_ORDER, themeThumb } from './board3d.js';
 import { AI, LEVEL_CFG } from './ai.js';
 import { SFX } from './sfx.js';
 
 const X = window.Xiangqi;
-const LS = 'xqjj_game_v1', LS_SET = 'xqjj_settings_v1', LS_THEME = 'xqjj_theme_v1', LS_STATS = 'xqjj_stats_v1', LS_PREF = 'xqjj_pref_v1', LS_BG = 'xqjj_bg_v1', LS_LV = 'xqjj_lvscale_v2';
+const LS = 'xqjj_game_v1', LS_SET = 'xqjj_settings_v1', LS_THEME = 'xqjj_theme_v1', LS_STATS = 'xqjj_stats_v1', LS_PREF = 'xqjj_pref_v1', LS_LV = 'xqjj_lvscale_v2';
 // v2: AI levels went from 3 (入门/业余/大师) to 5 (新手/入门/业余/高手/大师). Saved v1 levels map 1→2, 2→3, 3→5.
 const LV_MIGRATE = { 1: 2, 2: 3, 3: 5 };
 let lvScaleNew = false;
 try { lvScaleNew = localStorage.getItem(LS_LV) === '2'; } catch (e) {}
 const migLevel = (v) => { v = +v; if (!lvScaleNew) v = LV_MIGRATE[v] || 3; return [1, 2, 3, 4, 5].indexOf(v) >= 0 ? v : 3; };
 let themeId = 'jjwood';
-try { const t = localStorage.getItem(LS_THEME); if (t && THEMES[t]) themeId = t; } catch (e) {}
-let bgId = 'darkwood';
-try { const t = localStorage.getItem(LS_BG); if (t && BACKGROUNDS[t]) bgId = t; } catch (e) {}
+// v3: back to v1's 4 board themes; a saved v2 theme (or background) that v1 never had falls back to 经典木纹
+try { const t = localStorage.getItem(LS_THEME); if (t && THEMES[t] && THEME_ORDER.indexOf(t) >= 0) themeId = t; else if (t) localStorage.setItem(LS_THEME, 'jjwood'); localStorage.removeItem('xqjj_bg_v1'); } catch (e) {}
 const $ = (id) => document.getElementById(id);
 const LV = { 1: '新手', 2: '入门', 3: '业余', 4: '高手', 5: '大师' };
 const LEVELS_ALL = [1, 2, 3, 4, 5];
@@ -56,9 +55,6 @@ function rankPoints() { let p = 0; for (const k of LEVELS_ALL) { const r = stats
 function rankName() {
   const p = rankPoints();
   return p >= 60 ? '特级大师' : p >= 36 ? '象棋大师' : p >= 20 ? '业余一级' : p >= 10 ? '业余二级' : p >= 3 ? '业余三级' : '新秀';
-}
-function lvStatsText() {
-  return LEVELS_ALL.map(k => { const r = (stats.lv && stats.lv[k]) || { w: 0, l: 0, d: 0 }; return '<span class="lvs"><b>' + LV[k] + '</b>' + (r.w || 0) + '胜' + (r.l || 0) + '负' + (r.d || 0) + '和</span>'; }).join('');
 }
 
 function gameOver() {
@@ -355,7 +351,7 @@ function showResult(st) {
   $('rsCap').textContent = String(state.pos.hist.filter(h => h.cap && X.sideOf(h.cap) !== me).length);
   $('rsCap').nextElementSibling.textContent = state.mode === 'ai' ? '吃子' : '红方吃子';
   $('resRec').innerHTML = state.mode === 'ai'
-    ? '战绩 <b>' + stats.w + '</b>胜 ' + stats.l + '负 ' + stats.d + '和 · 段位 ' + rankName() + '<div class="lvlrec">本局电脑：' + LV[state.level] + '</div><div class="lvlgrid">' + lvStatsText() + '</div>'
+    ? '战绩 <b>' + stats.w + '</b>胜 ' + stats.l + '负 ' + stats.d + '和 · 段位 ' + rankName()
     : '双人对弈不计战绩';
   box.classList.remove('hidden');
   updateLobby();
@@ -554,27 +550,6 @@ function setTheme(id) {
   try { localStorage.setItem(LS_THEME, id); } catch (e) {}
   if (board) board.setTheme(id);
   document.querySelectorAll('#segTheme .th').forEach(b => b.classList.toggle('on', b.getAttribute('data-theme') === id));
-}
-function setBackground(id) {
-  if (!BACKGROUNDS[id]) return;
-  bgId = id;
-  try { localStorage.setItem(LS_BG, id); } catch (e) {}
-  if (board) board.setBackground(id);
-  const hex = '#' + BACKGROUNDS[id].bg.toString(16).padStart(6, '0');
-  document.documentElement.style.background = hex; document.body.style.background = hex;
-  const app = document.querySelector('.app'); if (app) app.style.background = hex;
-  document.querySelectorAll('#segBg .th').forEach(b => b.classList.toggle('on', b.getAttribute('data-bg') === id));
-}
-function buildBgRow() {
-  const host = $('segBg'); if (!host) return; host.innerHTML = '';
-  BG_ORDER.forEach(id => {
-    const b = document.createElement('button'); b.className = 'th' + (id === bgId ? ' on' : ''); b.setAttribute('data-bg', id); b.type = 'button';
-    try { b.appendChild(bgThumb(id)); } catch (e) {}
-    const l = document.createElement('span'); l.textContent = BACKGROUNDS[id].name; b.appendChild(l);
-    b.addEventListener('click', () => { sfx.play('select'); setBackground(id); });
-    host.appendChild(b);
-  });
-  setBackground(bgId);
 }
 function buildThemeRow() {
   const host = $('segTheme'); host.innerHTML = '';
@@ -783,10 +758,9 @@ async function boot() {
   updateLobby(); drawInk();
   if (!webglAvailable()) { fallback2d(); return; }
   buildThemeRow();
-  buildBgRow();
   const tInit = performance.now();
   try {
-    board = new Board3D($('boardWrap'), { onPick: selectOrMove, onLayout: placeCards, tilt: state.tilt, theme: themeId, bg: bgId, slack: 0.35, preserve: /[?&]shot=1/.test(location.search) });
+    board = new Board3D($('boardWrap'), { onPick: selectOrMove, onLayout: placeCards, tilt: state.tilt, theme: themeId, slack: 0.35, preserve: /[?&]shot=1/.test(location.search) });
   } catch (e) { console.error(e); fallback2d(); return; }
   window.__xqInitMs = Math.round(performance.now() - tInit);
   $('loading').hidden = true;
@@ -803,7 +777,7 @@ async function boot() {
     setHumanSide: (s) => { state.humanSide = s; render(); },
     setOpt: (k, v) => { settings[k] = v; applySettings(); render({ noSync: true }); },
     showLobby, openSetup, startFromSetup, pref, showResult: () => showResult(gameOver()),
-    screenOf: (sq) => board.screenOf(sq), restart, setBackground, get bgId() { return bgId; }, busy: () => animating || state.thinking || board.busy()
+    screenOf: (sq) => board.screenOf(sq), restart, busy: () => animating || state.thinking || board.busy()
   };
 }
 
