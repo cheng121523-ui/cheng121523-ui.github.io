@@ -83,9 +83,12 @@ button{font-family:inherit}
 .cap.r{color:#b01810;box-shadow:0 1px 2px #000,inset 0 0 0 1px rgba(176,24,16,.6)}.cap.b{color:#1c140e;box-shadow:0 1px 2px #000,inset 0 0 0 1px rgba(28,20,14,.6)}
 .player.bot{flex-direction:column-reverse}
 /* toolbar */
-.toolbar{flex-shrink:0;display:flex;align-items:stretch;justify-content:space-between;gap:2px;padding:6px 8px 8px;
+.toolbar{position:relative;flex-shrink:0;display:flex;align-items:stretch;justify-content:space-between;gap:2px;padding:6px 8px 8px;
   background:linear-gradient(#3b2111,#221208);border-top:1.5px solid #8a5a2a;box-shadow:0 -3px 12px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,220,160,.12);z-index:3}
-.tgrp{display:flex;gap:4px}
+.tgrp{display:flex;gap:4px;justify-content:center}
+/* 重玩 sits exactly in the centre of the row; the other buttons are spread over the two halves */
+.tgrp.tmid{position:absolute;left:50%;top:6px;bottom:8px;transform:translateX(-50%);z-index:1}
+.tgrp.tleft,.tgrp.tright{width:calc(50% - 31px);justify-content:space-evenly}
 .tb{appearance:none;border:0;background:none;color:#f1dfba;font-size:11.5px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;width:58px;padding:0}
 .tb .ic{position:relative;width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;
   background:linear-gradient(#f6e7c4,#dcbf86);border:1.5px solid #8a5a2a;box-shadow:0 2px 0 #6a3e18,0 3px 6px rgba(0,0,0,.5),inset 0 1px 0 #fff8e6}
@@ -94,6 +97,8 @@ button{font-family:inherit}
 .tb.red .ic svg{stroke:#fff3dc}
 .tb.jade .ic{background:linear-gradient(#3fa08a,#1f6f5e);border-color:#0e4034;box-shadow:0 2px 0 #0b3329,0 3px 6px rgba(0,0,0,.5),inset 0 1px 0 rgba(220,255,240,.4)}
 .tb.jade .ic svg{stroke:#f0fff6}
+.tb.goldt .ic{background:linear-gradient(#ffe08a,#d69a2a);border-color:#7a4a08;box-shadow:0 2px 0 #6a3a06,0 3px 6px rgba(0,0,0,.5),inset 0 1px 0 #fff6d0}
+.tb.goldt .ic svg{stroke:#5a2c06}
 .tb:disabled{opacity:.42}
 .tb:active .ic{transform:translateY(1px);box-shadow:0 1px 0 #6a3e18,0 2px 4px rgba(0,0,0,.5)}
 .tb .badge{position:absolute;right:-5px;top:-5px;min-width:17px;height:17px;border-radius:9px;background:#d8261a;color:#fff;font-size:10px;font-weight:700;line-height:17px;padding:0 4px;box-shadow:0 1px 2px #000}
@@ -107,7 +112,7 @@ button{font-family:inherit}
   .side{display:flex;flex-direction:column;gap:10px;width:300px;flex-shrink:0;padding:60px 14px 14px;background:linear-gradient(#2a170b,#1a0e06);border-left:1.5px solid #6a4220}
   .side h3{font-family:var(--kai);font-size:18px;color:var(--gold);letter-spacing:4px;text-align:center}
   .side .moves{flex:1;background:rgba(0,0,0,.25);border-radius:10px;padding:8px 12px;border:1px solid rgba(243,213,138,.15)}
-  .toolbar{justify-content:center;gap:40px}
+  .tgrp.tleft,.tgrp.tright{width:calc(50% - 70px)}
   .gtop .gstat{visibility:hidden}
   .gstat2{font-family:var(--kai);font-size:24px;letter-spacing:3px;color:#ffe9b8;text-align:center;padding:4px 0 10px;border-bottom:1px solid rgba(243,213,138,.2)}
   .gstat2.check{color:#ff6a50}
@@ -222,16 +227,22 @@ button{font-family:inherit}
 .rrec b{color:#a8201a}
 .result .row{display:flex;gap:8px}
 .result .row .btn{font-size:14px;min-height:44px;padding:0 4px}
+/* v2: per-level records on the result card */
+.lvlrec{margin-top:4px;font-size:12px;opacity:.9}
+.lvlgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:6px}
+.lvlgrid .lvs{display:flex;flex-direction:column;align-items:center;font-size:10.5px;line-height:1.35;background:rgba(0,0,0,.18);border-radius:7px;padding:3px 1px;white-space:nowrap}
+.lvlgrid .lvs b{font-family:var(--kai);font-size:13px;font-weight:400}
 /* settings sheet */
 .sheet{position:fixed;inset:0;z-index:38;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}
 .sheet .panel{width:100%;max-width:520px;max-height:88%;overflow-y:auto;-webkit-overflow-scrolling:touch;background:linear-gradient(#fbf0d6,#ecd7a8);color:#4a2a10;
   border:3px solid #8a5a2a;border-bottom:0;border-radius:20px 20px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom,0px));box-shadow:0 -8px 30px #000}
 .sheet h2{font-family:var(--kai);color:#a8201a;font-size:24px;text-align:center;letter-spacing:6px;margin-bottom:6px}
 .sheet h3{font-size:13px;color:#8a5a2a;font-weight:700;margin:12px 2px 6px}
-.themes{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.themes{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
 .th{appearance:none;border:2px solid #c9a46a;border-radius:11px;background:rgba(255,255,255,.4);padding:4px;display:flex;flex-direction:column;align-items:center;gap:3px;color:#5a3010;font-size:12px;cursor:pointer}
 .th canvas{width:100%;height:auto;aspect-ratio:3/2;border-radius:7px;display:block}
 .th.on{border-color:#a8201a;box-shadow:0 0 0 2px rgba(168,32,26,.3);color:#a8201a;font-weight:700}
+.bgs .th canvas{aspect-ratio:3/2}
 .seg{display:flex;background:rgba(138,90,42,.15);border:1.5px solid #c9a46a;border-radius:11px;padding:3px;gap:3px}
 .seg button{appearance:none;flex:1;border:0;background:none;color:#6a4420;font-size:14px;min-height:34px;border-radius:8px;cursor:pointer}
 .seg button.on{background:linear-gradient(#e0483a,#a8201a);color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.4);font-weight:700}
@@ -292,6 +303,9 @@ button{font-family:inherit}
 .setup h2{font-family:var(--kai);font-size:26px;letter-spacing:8px;text-align:center;color:#a8201a;margin-bottom:4px}
 .setup h3{font-size:13px;color:#8a5a2a;font-weight:700;margin:12px 2px 7px}
 .plaques{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.lvrow{grid-template-columns:repeat(5,1fr);gap:5px}
+.lvrow .plq{min-height:54px;padding:4px 0}
+.lvrow .plq b{font-size:19px}
 .plq{appearance:none;border:2px solid #b88a3a;border-radius:10px;background:linear-gradient(#fff6df,#e8cf98);color:#6a3412;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer;
   box-shadow:0 3px 0 #9a6a2a}
 .plq b{font-family:var(--kai);font-size:20px;line-height:1}
@@ -338,12 +352,15 @@ button{font-family:inherit}
     </aside>
   </div>
   <nav class="toolbar" id="toolbar">
-    <div class="tgrp">
+    <div class="tgrp tleft">
       <button class="tb" id="btnUndo"><span class="ic"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></span>悔棋</button>
       <button class="tb" id="btnDraw"><span class="ic"><svg viewBox="0 0 24 24"><path d="M7 11l3-3c1-1 2.5-1 3.5 0l4 4"/><path d="M3 12l4-4 3 1"/><path d="M21 12l-4-4"/><path d="M7 12l4 4c.8.8 2 .8 2.8 0l3.7-3.7"/><path d="M10 15l1.5 1.5M12.5 13l1.5 1.5"/></svg></span>求和</button>
-      <button class="tb red" id="btnResign"><span class="ic"><svg viewBox="0 0 24 24"><path d="M6 21V4"/><path d="M6 4.5c2.6-1.6 5 .9 7.6-.2 1.9-.8 3.4-1.3 5.4-.4v9c-2-.9-3.5-.4-5.4.4-2.6 1.1-5-1.4-7.6.2"/></svg></span><b id="lblResign" style="font-weight:400">认输</b></button>
     </div>
-    <div class="tgrp">
+    <div class="tgrp tmid">
+      <button class="tb goldt" id="btnRestart"><span class="ic"><svg viewBox="0 0 24 24"><path d="M19.4 12a7.4 7.4 0 1 1-2.2-5.3"/><path d="M19.8 3.8v4.4h-4.4"/><circle cx="12" cy="12" r="2.2" fill="#6a3412" stroke="none"/></svg></span>重玩</button>
+    </div>
+    <div class="tgrp tright">
+      <button class="tb red" id="btnResign"><span class="ic"><svg viewBox="0 0 24 24"><path d="M6 21V4"/><path d="M6 4.5c2.6-1.6 5 .9 7.6-.2 1.9-.8 3.4-1.3 5.4-.4v9c-2-.9-3.5-.4-5.4.4-2.6 1.1-5-1.4-7.6.2"/></svg></span><b id="lblResign" style="font-weight:400">认输</b></button>
       <button class="tb" id="btnView"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg></span><b id="lblView" style="font-weight:400">俯视</b></button>
       <button class="tb jade" id="btnHint"><span class="ic"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg></span>支招</button>
     </div>
@@ -361,7 +378,7 @@ button{font-family:inherit}
   <div class="lb-title"><div class="t">象棋</div><div class="seal"><span>楚河</span><b>竞技</b><span>汉界</span></div></div>
   <div class="lb-cards">
     <button class="card cont" id="cardCont" hidden><div class="cn">继续上局</div><div class="cd" id="contInfo"></div></button>
-    <button class="card ai" id="cardAi"><div class="pc">帥</div><div class="cn">人机对战</div><div class="cd">入门 · 业余 · 大师，三档电脑棋力</div></button>
+    <button class="card ai" id="cardAi"><div class="pc">帥</div><div class="cn">人机对战</div><div class="cd">五档电脑棋力：新手 · 入门 · 业余 · 高手 · 大师</div></button>
     <button class="card pvp" id="cardPvp"><div class="pc">將</div><div class="cn">双人对弈</div><div class="cd">同一部手机，面对面轮流走棋</div></button>
   </div>
   <div class="lb-foot">单机版 · 无需联网 · 电脑棋力由开源皮卡鱼引擎提供</div>
@@ -372,10 +389,12 @@ button{font-family:inherit}
     <h2 id="setupTitle">人机对战</h2>
     <div id="setupAi">
       <h3>电脑棋力</h3>
-      <div class="plaques" style="grid-template-columns:repeat(3,1fr)" id="pqLevel">
-        <button class="plq" data-level="1"><b>入门</b><small>轻松练手</small></button>
-        <button class="plq" data-level="2"><b>业余</b><small>有来有回</small></button>
-        <button class="plq" data-level="3"><b>大师</b><small>全力以赴</small></button>
+      <div class="plaques lvrow" id="pqLevel">
+        <button class="plq" data-level="1"><b>新手</b><small>初学</small></button>
+        <button class="plq" data-level="2"><b>入门</b><small>练手</small></button>
+        <button class="plq" data-level="3"><b>业余</b><small>有来有回</small></button>
+        <button class="plq" data-level="4"><b>高手</b><small>有挑战</small></button>
+        <button class="plq" data-level="5"><b>大师</b><small>全力以赴</small></button>
       </div>
       <h3>执子</h3>
       <div class="plaques" style="grid-template-columns:repeat(3,1fr)" id="pqSide">
@@ -402,6 +421,8 @@ button{font-family:inherit}
     <h2>设　置</h2>
     <h3>棋盘</h3>
     <div class="themes" id="segTheme"></div>
+    <h3>背景（桌面）</h3>
+    <div class="themes bgs" id="segBg"></div>
     <h3>视角</h3>
     <div class="seg" id="segTilt"><button data-tilt="persp">立体</button><button data-tilt="top">俯视</button></div>
     <h3>显示与声音</h3>

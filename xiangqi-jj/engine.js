@@ -745,6 +745,8 @@ var LEVELS = {
   3: { name: '困难', depth: 4, time: 1600, jitter: 0, q: true },
   // v3: the browser uses Pikafish for 中等/困难; these are for the built-in JS engine
   easy: { name: '简单', depth: 3, time: 1200, jitter: 25, q: true, full: true },
+  // 竞技版 v2 五档：新手 = 只看一步，常在“差不多”的走法里随机挑（也会漏掉对手的将军威胁）
+  novice: { name: '新手', depth: 1, time: 150, jitter: 140, q: false, full: true },
   fallback: { name: '离线', depth: 6, time: 2500, jitter: 0, q: true }
 };
 

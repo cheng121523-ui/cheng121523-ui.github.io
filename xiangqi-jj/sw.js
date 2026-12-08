@@ -1,4 +1,4 @@
-var C='象棋JJ-v1';
+var C='象棋JJ-v2';
 var FILES=['./','index.html','engine.js','app.js','board3d.js','ai.js','sfx.js','sfx/select.mp3','sfx/move.mp3','sfx/capture.mp3','sfx/check.mp3','sfx/mate.mp3','sfx/win.mp3','sfx/lose.mp3','sfx/hint.mp3','sfx/start.mp3','sfx/tick.mp3','sfx/tick2.mp3','sfx/vs.mp3','sfx/draw.mp3','jsworker.js','app2d.js',
 'vendor/three.module.min.js','vendor/RoundedBoxGeometry.js','vendor/RoomEnvironment.js','fonts/piece.woff',
 'engine/worker.js','engine/pikafish.js','engine/pikafish.wasm','engine/pikafish-nosimd.js','engine/pikafish-nosimd.wasm',

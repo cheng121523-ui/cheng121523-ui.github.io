@@ -2,10 +2,16 @@
 // built-in JS engine (worker) for 简单 and as fallback. Every move is re-checked by engine.js.
 const SIMD_PROBE = new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11]);
 
+// 竞技版 v2: five levels, weakest → strongest.
+//  js    = built-in engine in a worker (js = its LEVELS key)
+//  pf    = Pikafish; multipv>1 → pick at random among moves within `window` centipawns of the best
+//  blunder: probability of playing a random legal move instead (softens the low levels)
 export const LEVEL_CFG = {
-  1: { name: '简单', engine: 'js' },
-  2: { name: '中等', engine: 'pf', go: 'depth 5', multipv: 4, window: 45 },
-  3: { name: '困难', engine: 'pf', go: 'movetime 1500', multipv: 1, window: 0 }
+  1: { name: '新手', engine: 'js', js: 'novice', blunder: 0.2 },
+  2: { name: '入门', engine: 'js', js: 'easy', blunder: 0.05 },
+  3: { name: '业余', engine: 'pf', go: 'depth 4', multipv: 4, window: 80, blunder: 0.03 },
+  4: { name: '高手', engine: 'pf', go: 'depth 8', multipv: 2, window: 15 },
+  5: { name: '大师', engine: 'pf', go: 'movetime 1800', multipv: 1, window: 0 }
 };
 
 function wasmOk() {
@@ -130,6 +136,11 @@ export class AI {
     const cfg = LEVEL_CFG[level] || LEVEL_CFG[2];
     const t0 = performance.now();
     const fenBoard = rootFen.split(' ').slice(0, 2).join(' ');
+    if (cfg.blunder && legalSet.size > 1 && Math.random() < cfg.blunder) {
+      const arr = Array.from(legalSet);
+      this.lastInfo = { engine: 'random', ms: 0 };
+      return { move: arr[(Math.random() * arr.length) | 0], engine: 'random', ms: 0 };
+    }
     if (cfg.engine === 'pf' && this.pfState !== 'failed') {
       try {
         const r = await this.pikafish(fenBoard, moves, cfg.go, cfg.multipv);
@@ -145,7 +156,7 @@ export class AI {
         if (legalSet.has(r.best)) return { move: r.best, engine: 'pikafish', ms: this.lastInfo.ms, depth: r.depth };
       } catch (e) { /* fall through to JS engine */ }
     }
-    const lvl = cfg.engine === 'js' ? 'easy' : 'fallback';
+    const lvl = cfg.engine === 'js' ? (cfg.js || 'easy') : 'fallback';
     const r = await this.js(rootFen, moves, lvl);
     this.lastInfo = { engine: 'js', ms: Math.round(performance.now() - t0) };
     return { move: r.move, engine: 'js', ms: this.lastInfo.ms };

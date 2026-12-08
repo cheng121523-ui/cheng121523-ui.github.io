@@ -1,22 +1,30 @@
 // 象棋 · 竞技版 — tournament-style shell (lobby → 对局 → 结算) around the same 3D board, rules engine and Pikafish AI
 // as /xiangqi/. Everything drawn/synthesised here is original (no third-party game assets).
-import { Board3D, webglAvailable, PIECE_FONTS, setPieceFont, THEMES, THEME_ORDER, themeThumb } from './board3d.js';
+import { Board3D, webglAvailable, PIECE_FONTS, setPieceFont, THEMES, THEME_ORDER, themeThumb, BACKGROUNDS, BG_ORDER, bgThumb } from './board3d.js';
 import { AI, LEVEL_CFG } from './ai.js';
 import { SFX } from './sfx.js';
 
 const X = window.Xiangqi;
-const LS = 'xqjj_game_v1', LS_SET = 'xqjj_settings_v1', LS_THEME = 'xqjj_theme_v1', LS_STATS = 'xqjj_stats_v1', LS_PREF = 'xqjj_pref_v1';
+const LS = 'xqjj_game_v1', LS_SET = 'xqjj_settings_v1', LS_THEME = 'xqjj_theme_v1', LS_STATS = 'xqjj_stats_v1', LS_PREF = 'xqjj_pref_v1', LS_BG = 'xqjj_bg_v1', LS_LV = 'xqjj_lvscale_v2';
+// v2: AI levels went from 3 (入门/业余/大师) to 5 (新手/入门/业余/高手/大师). Saved v1 levels map 1→2, 2→3, 3→5.
+const LV_MIGRATE = { 1: 2, 2: 3, 3: 5 };
+let lvScaleNew = false;
+try { lvScaleNew = localStorage.getItem(LS_LV) === '2'; } catch (e) {}
+const migLevel = (v) => { v = +v; if (!lvScaleNew) v = LV_MIGRATE[v] || 3; return [1, 2, 3, 4, 5].indexOf(v) >= 0 ? v : 3; };
 let themeId = 'jjwood';
 try { const t = localStorage.getItem(LS_THEME); if (t && THEMES[t]) themeId = t; } catch (e) {}
+let bgId = 'darkwood';
+try { const t = localStorage.getItem(LS_BG); if (t && BACKGROUNDS[t]) bgId = t; } catch (e) {}
 const $ = (id) => document.getElementById(id);
-const LV = { 1: '入门', 2: '业余', 3: '大师' };
+const LV = { 1: '新手', 2: '入门', 3: '业余', 4: '高手', 5: '大师' };
+const LEVELS_ALL = [1, 2, 3, 4, 5];
 const TC = { 5: { main: 300e3, step: 30e3, byo: 30e3 }, 10: { main: 600e3, step: 60e3, byo: 30e3 }, 15: { main: 900e3, step: 90e3, byo: 30e3 } };
 const PCH = { 1: ['', '帥', '仕', '相', '傌', '俥', '炮', '兵'], 2: ['', '將', '士', '象', '馬', '車', '砲', '卒'] };
 const pch = (p) => PCH[X.sideOf(p)][X.typeOf(p)];
 
 const state = {
   pos: new X.Position(), rootFen: X.START_FEN,
-  mode: 'ai', level: 2, humanSide: X.RED, flipTurn: false, tc: 10,
+  mode: 'ai', level: 3, humanSide: X.RED, flipTurn: false, tc: 10,
   selected: -1, lastFrom: -1, lastTo: -1, notes: [],
   thinking: false, aiMoving: false, resigned: 0, timeout: 0, drawn: false, started: false, tilt: 'persp', token: 0,
   hint: null, hinting: false, shownOver: false, recorded: false, drawAskPly: -99,
@@ -24,10 +32,16 @@ const state = {
   splash: false
 };
 const settings = { sound: true, hints: true, fx: true, ruler: true, threats: true };
-let stats = { w: 0, l: 0, d: 0, name: '棋友' };
+let stats = { w: 0, l: 0, d: 0, name: '棋友', lv: {} };
 try { const s = JSON.parse(localStorage.getItem(LS_STATS) || 'null'); if (s) stats = Object.assign(stats, s); } catch (e) {}
-const pref = { level: 2, side: 1, tc: 10 };
-try { const p = JSON.parse(localStorage.getItem(LS_PREF) || 'null'); if (p) Object.assign(pref, p); } catch (e) {}
+stats.lv = stats.lv || {};
+if (!lvScaleNew) {
+  // v1 had no per-level record: count the old totals as games against 业余 (weight 1.5, close to the old 1-point-per-win)
+  const known = LEVELS_ALL.reduce((a, k) => { const r = stats.lv[k] || {}; return a + (r.w || 0) + (r.l || 0) + (r.d || 0); }, 0);
+  if (!known && (stats.w || stats.l || stats.d)) stats.lv[3] = { w: stats.w || 0, l: stats.l || 0, d: stats.d || 0 };
+}
+const pref = { level: 3, side: 1, tc: 10 };
+try { const p = JSON.parse(localStorage.getItem(LS_PREF) || 'null'); if (p) { Object.assign(pref, p); pref.level = migLevel(pref.level); } } catch (e) {}
 let setupMode = 'ai';
 let confirmCb = null;
 const ai = new AI('./');
@@ -36,9 +50,15 @@ let board = null;
 let animating = false;
 let toastTimer = 0;
 
+// v2 rank: a win counts more the stronger the computer was (新手 0.5 … 大师 3 points)
+const LV_PTS = { 1: 0.5, 2: 1, 3: 1.5, 4: 2, 5: 3 };
+function rankPoints() { let p = 0; for (const k of LEVELS_ALL) { const r = stats.lv && stats.lv[k]; if (r) p += (r.w || 0) * LV_PTS[k]; } return p; }
 function rankName() {
-  const w = stats.w;
-  return w >= 40 ? '特级大师' : w >= 25 ? '象棋大师' : w >= 15 ? '业余一级' : w >= 8 ? '业余二级' : w >= 3 ? '业余三级' : '新秀';
+  const p = rankPoints();
+  return p >= 60 ? '特级大师' : p >= 36 ? '象棋大师' : p >= 20 ? '业余一级' : p >= 10 ? '业余二级' : p >= 3 ? '业余三级' : '新秀';
+}
+function lvStatsText() {
+  return LEVELS_ALL.map(k => { const r = (stats.lv && stats.lv[k]) || { w: 0, l: 0, d: 0 }; return '<span class="lvs"><b>' + LV[k] + '</b>' + (r.w || 0) + '胜' + (r.l || 0) + '负' + (r.d || 0) + '和</span>'; }).join('');
 }
 
 function gameOver() {
@@ -165,7 +185,7 @@ function updateChrome(st) {
       if (ai.pfState === 'loading') note = '正在下载棋力引擎 ' + Math.round(ai.progress * 100) + '%（约 50MB，只需一次）';
       else if (ai.pfState === 'failed') note = '强力引擎无法运行，已改用内置引擎';
       else if (ai.pfState === 'ready') note = '电脑 · ' + LV[state.level] + '（皮卡鱼引擎）';
-    } else note = '电脑 · 入门（内置引擎）';
+    } else note = '电脑 · ' + LV[state.level] + '（内置引擎）';
   }
   $('engineNote').textContent = note; $('engineNote2').textContent = note;
   renderMoves();
@@ -293,6 +313,9 @@ async function onGameOver(st) {
   if (state.mode === 'ai' && !state.recorded) {
     state.recorded = true;
     if (hr === 'win') stats.w++; else if (hr === 'lose') stats.l++; else stats.d++;
+    stats.lv = stats.lv || {};
+    const r = stats.lv[state.level] = stats.lv[state.level] || { w: 0, l: 0, d: 0 };
+    if (hr === 'win') r.w++; else if (hr === 'lose') r.l++; else r.d++;
     saveStats(); save();
   }
   const winnerName = st.winner === X.RED ? '红方' : '黑方';
@@ -332,7 +355,7 @@ function showResult(st) {
   $('rsCap').textContent = String(state.pos.hist.filter(h => h.cap && X.sideOf(h.cap) !== me).length);
   $('rsCap').nextElementSibling.textContent = state.mode === 'ai' ? '吃子' : '红方吃子';
   $('resRec').innerHTML = state.mode === 'ai'
-    ? '战绩 <b>' + stats.w + '</b>胜 ' + stats.l + '负 ' + stats.d + '和 · 段位 ' + rankName()
+    ? '战绩 <b>' + stats.w + '</b>胜 ' + stats.l + '负 ' + stats.d + '和 · 段位 ' + rankName() + '<div class="lvlrec">本局电脑：' + LV[state.level] + '</div><div class="lvlgrid">' + lvStatsText() + '</div>'
     : '双人对弈不计战绩';
   box.classList.remove('hidden');
   updateLobby();
@@ -454,7 +477,7 @@ function offerDraw() {
     setTimeout(() => {
       if (gameOver().over || state.pos.hist.length !== ply) return;
       const ev = aiEvalForAi();
-      const okEv = state.level === 1 ? 120 : 40;
+      const okEv = state.level <= 1 ? 200 : state.level === 2 ? 120 : state.level === 3 ? 60 : 40;
       if (ply >= 16 && ev <= okEv) { state.drawn = true; state.token++; save(); render(); onGameOver(gameOver()); }
       else toast(ply < 16 ? '对局才刚开始，电脑拒绝和棋' : '电脑拒绝了你的求和', 1800);
     }, 900);
@@ -487,6 +510,13 @@ function newGame(force, splash = true) {
   if (!force && dirtyGame()) { ask('当前对局还没结束，确定要重新开局吗？', () => newGame(true, splash)); return; }
   resetGame(); save(); render();
   if (splash) showVs(); else { sfx.play('start'); maybeAi(); }
+}
+// 重玩: restart with the same settings (mode, level, side, time control). Asks first while a game is in progress.
+function restart() {
+  closeModal();
+  $('result').classList.add('hidden');
+  if (dirtyGame()) { ask('当前对局还没结束，确定要重新开始吗？', () => newGame(true, true), '重玩', '重新开始', '继续对局'); return; }
+  newGame(true, true);
 }
 function undo() {
   if (state.thinking || state.aiMoving || animating) return;
@@ -525,6 +555,27 @@ function setTheme(id) {
   if (board) board.setTheme(id);
   document.querySelectorAll('#segTheme .th').forEach(b => b.classList.toggle('on', b.getAttribute('data-theme') === id));
 }
+function setBackground(id) {
+  if (!BACKGROUNDS[id]) return;
+  bgId = id;
+  try { localStorage.setItem(LS_BG, id); } catch (e) {}
+  if (board) board.setBackground(id);
+  const hex = '#' + BACKGROUNDS[id].bg.toString(16).padStart(6, '0');
+  document.documentElement.style.background = hex; document.body.style.background = hex;
+  const app = document.querySelector('.app'); if (app) app.style.background = hex;
+  document.querySelectorAll('#segBg .th').forEach(b => b.classList.toggle('on', b.getAttribute('data-bg') === id));
+}
+function buildBgRow() {
+  const host = $('segBg'); if (!host) return; host.innerHTML = '';
+  BG_ORDER.forEach(id => {
+    const b = document.createElement('button'); b.className = 'th' + (id === bgId ? ' on' : ''); b.setAttribute('data-bg', id); b.type = 'button';
+    try { b.appendChild(bgThumb(id)); } catch (e) {}
+    const l = document.createElement('span'); l.textContent = BACKGROUNDS[id].name; b.appendChild(l);
+    b.addEventListener('click', () => { sfx.play('select'); setBackground(id); });
+    host.appendChild(b);
+  });
+  setBackground(bgId);
+}
 function buildThemeRow() {
   const host = $('segTheme'); host.innerHTML = '';
   THEME_ORDER.forEach(id => {
@@ -544,10 +595,11 @@ function saveStats() { try { localStorage.setItem(LS_STATS, JSON.stringify(stats
 function save() {
   try {
     localStorage.setItem(LS, JSON.stringify({
-      moves: state.pos.hist.map(h => X.iccs(h.m)), mode: state.mode, level: state.level, humanSide: state.humanSide, tc: state.tc,
+      moves: state.pos.hist.map(h => X.iccs(h.m)), mode: state.mode, level: state.level, lvScale: 2, humanSide: state.humanSide, tc: state.tc,
       flipTurn: state.flipTurn, resigned: state.resigned, timeout: state.timeout, drawn: state.drawn, recorded: state.recorded, notes: state.notes, tilt: state.tilt,
       used: state.used, left: state.left, byo: state.byo, step: state.step
     }));
+    localStorage.setItem(LS_LV, '2');
   } catch (e) {}
 }
 function load() {
@@ -556,7 +608,7 @@ function load() {
     const d = JSON.parse(localStorage.getItem(LS) || 'null');
     if (!d || !Array.isArray(d.moves)) { resetClocks(); return false; }
     state.mode = d.mode === 'pvp' ? 'pvp' : 'ai';
-    state.level = [1, 2, 3].indexOf(d.level) >= 0 ? d.level : 2;
+    state.level = migLevel(d.level);
     state.humanSide = d.humanSide === X.BLACK ? X.BLACK : X.RED;
     state.tc = [0, 5, 10, 15].indexOf(d.tc) >= 0 ? d.tc : 10;
     state.flipTurn = !!d.flipTurn; state.resigned = d.resigned || 0; state.timeout = d.timeout || 0; state.drawn = !!d.drawn; state.recorded = !!d.recorded;
@@ -679,6 +731,7 @@ window.addEventListener('resize', () => drawInk());
 // ---------- boot ----------
 function bindUi() {
   $('btnUndo').addEventListener('click', undo);
+  $('btnRestart').addEventListener('click', restart);
   $('btnHint').addEventListener('click', hint);
   $('btnDraw').addEventListener('click', offerDraw);
   $('btnResign').addEventListener('click', resignOrAgain);
@@ -719,6 +772,10 @@ function bindUi() {
 
 async function boot() {
   load();
+  // migration done: from now on saved levels are on the 5-level scale
+  try { localStorage.setItem(LS_LV, '2'); localStorage.setItem(LS_PREF, JSON.stringify(pref)); } catch (e) {}
+  save(); saveStats();   // persist the migrated level / per-level record
+  lvScaleNew = true;
   sfx.setEnabled(settings.sound);
   setPieceFont('twkai');
   try { const f = new FontFace('XQKai', 'url(fonts/piece.woff)'); document.fonts.add(f); await Promise.race([f.load(), new Promise(r => setTimeout(r, 2500))]); } catch (e) {}
@@ -726,9 +783,10 @@ async function boot() {
   updateLobby(); drawInk();
   if (!webglAvailable()) { fallback2d(); return; }
   buildThemeRow();
+  buildBgRow();
   const tInit = performance.now();
   try {
-    board = new Board3D($('boardWrap'), { onPick: selectOrMove, onLayout: placeCards, tilt: state.tilt, theme: themeId, slack: 0.35, preserve: /[?&]shot=1/.test(location.search) });
+    board = new Board3D($('boardWrap'), { onPick: selectOrMove, onLayout: placeCards, tilt: state.tilt, theme: themeId, bg: bgId, slack: 0.35, preserve: /[?&]shot=1/.test(location.search) });
   } catch (e) { console.error(e); fallback2d(); return; }
   window.__xqInitMs = Math.round(performance.now() - tInit);
   $('loading').hidden = true;
@@ -745,7 +803,7 @@ async function boot() {
     setHumanSide: (s) => { state.humanSide = s; render(); },
     setOpt: (k, v) => { settings[k] = v; applySettings(); render({ noSync: true }); },
     showLobby, openSetup, startFromSetup, pref, showResult: () => showResult(gameOver()),
-    screenOf: (sq) => board.screenOf(sq), busy: () => animating || state.thinking || board.busy()
+    screenOf: (sq) => board.screenOf(sq), restart, setBackground, get bgId() { return bgId; }, busy: () => animating || state.thinking || board.busy()
   };
 }
 

@@ -214,6 +214,36 @@ function tileCanvas(w, h, o) {
   g.stroke();
   return base;
 }
+// cross-cut timber: concentric growth rings with fine fibres (original procedural)
+function ringsCanvas(w, h, o) {
+  const cx = w * (o.cx == null ? 0.3 : o.cx), cy = h * (o.cy == null ? 0.35 : o.cy), seed = o.seed || 3;
+  return pixelCanvas(w, h, (x, y) => {
+    const dx = x - cx, dy = y - cy, r = Math.sqrt(dx * dx + dy * dy * 1.15);
+    const n = fbm(x * 0.004, y * 0.004, seed, 3);
+    const v = r * (o.freq || 0.035) + n * 1.6;
+    const f = v - Math.floor(v);
+    let t = Math.pow(Math.abs(Math.sin(f * Math.PI)), 0.5);
+    const fib = (vnoise(x * 0.7, y * 0.7, seed + 4) - 0.5) * 0.14;
+    const k = Math.max(0, Math.min(1, 0.25 + t * 0.55 + fib + (n - 0.5) * 0.25));
+    return mix3(o.light, o.dark, k);
+  });
+}
+// stacked bricks: running bond (each course offset by half a brick), mortar joints, per-brick tone
+function brickCanvas(w, h, o) {
+  const bw = o.bw || 150, bh = o.bh || 56, seed = o.seed || 8;
+  return pixelCanvas(w, h, (x, y) => {
+    const row = Math.floor(y / bh), off = (row % 2) * bw / 2;
+    const col = Math.floor((x + off) / bw);
+    const lx = (x + off) - col * bw, ly = y - row * bh;
+    const j = o.joint || 3;
+    const t = hash2(col + 3, row + 7, seed);
+    const n = fbm(x * 0.02, y * 0.02, seed + 1, 3);
+    let c = mix3(o.light, o.dark, Math.max(0, Math.min(1, 0.3 + t * 0.45 + (n - 0.5) * 0.4)));
+    if (lx < j || ly < j) c = mix3(c, o.mortar, 0.85);
+    else if (lx < j + 2 || ly < j + 2) c = mix3(c, [255, 230, 200], 0.12);
+    return c;
+  });
+}
 const WOOD = (light, dark, o) => (w, h, seed) => woodCanvas(w, h, Object.assign({ light, dark, rings: 12, turb: 2, seed, sx: 0.01, sy: 0.1 }, o || {}));
 const TABLE = (kind, a, b, seed) => () => {
   if (kind === 'wood') return woodCanvas(512, 512, { light: a, dark: b, rings: 15, turb: 1.8, seed, sx: 0.008, sy: 0.08 });
@@ -222,7 +252,7 @@ const TABLE = (kind, a, b, seed) => () => {
 };
 export const THEMES = {
   jjwood: {
-    name: '经典木纹', swatch: ['#d8ae74', '#5a3418'], plaque: true,
+    name: '经典木纹', swatch: ['#d8ae74', '#5a3418'],
     surface: (w, h) => plankCanvas(w, h, { light: [218, 170, 104], dark: [186, 134, 72], planks: 9, seed: 5, vary: 0.09, seam: 'rgba(92,50,20,0.45)' }),
     vig: ['rgba(255,226,170,0.06)', 'rgba(110,64,24,0.24)'],
     ink: 'rgba(62,32,12,0.97)', catch: 'rgba(255,236,200,0.3)', river: 'rgba(78,44,18,0.92)', riverCatch: 'rgba(255,236,200,0.3)',
@@ -231,7 +261,7 @@ export const THEMES = {
     ruler: '#6a4222', rulerCatch: 'rgba(255,246,222,0.6)', bump: 1.0, rough: 0.55, dot: 0x1f8a3c
   },
   jjstone: {
-    name: '青石庭院', swatch: ['#a9ad9c', '#3d5a2c'], plaque: true,
+    name: '青石庭院', swatch: ['#a9ad9c', '#3d5a2c'],
     surface: (w, h) => tileCanvas(w, h, { light: [184, 186, 172], dark: [140, 144, 130], veinC: [160, 164, 150], vein: 0.25, seed: 57, scale: 0.006 }),
     vig: ['rgba(240,246,226,0.05)', 'rgba(40,54,30,0.26)'],
     ink: 'rgba(40,42,34,0.95)', catch: 'rgba(245,250,236,0.3)', river: 'rgba(44,48,38,0.92)', riverCatch: 'rgba(245,250,236,0.3)',
@@ -240,7 +270,7 @@ export const THEMES = {
     ruler: '#3a3e30', rulerCatch: 'rgba(245,250,236,0.55)', bump: 0.7, rough: 0.8, dot: 0x1f8a3c
   },
   jjnavy: {
-    name: '墨蓝夜色', swatch: ['#3e4c6c', '#141a2a'], plaque: true,
+    name: '墨蓝夜色', swatch: ['#3e4c6c', '#141a2a'],
     surface: (w, h) => stoneCanvas(w, h, { light: [70, 86, 116], dark: [46, 58, 86], veinC: [86, 104, 136], vein: 0.22, seed: 63, scale: 0.004 }),
     vig: ['rgba(160,190,240,0.05)', 'rgba(6,10,24,0.38)'],
     ink: 'rgba(222,214,186,0.95)', catch: 'rgba(0,0,0,0.4)', river: 'rgba(226,216,186,0.9)', riverCatch: 'rgba(0,0,0,0.35)',
@@ -249,16 +279,87 @@ export const THEMES = {
     ruler: '#d8ccaa', rulerCatch: 'rgba(0,0,0,0.45)', bump: 0.5, rough: 0.6, dot: 0x58e07a
   },
   jjred: {
-    name: '红木', swatch: ['#7a3424', '#2a100a'], plaque: true,
+    name: '红木', swatch: ['#7a3424', '#2a100a'],
     surface: (w, h) => plankCanvas(w, h, { light: [150, 70, 46], dark: [108, 44, 28], planks: 9, seed: 17, vary: 0.08, seam: 'rgba(30,8,2,0.55)' }),
     vig: ['rgba(255,170,120,0.05)', 'rgba(30,6,2,0.32)'],
     ink: 'rgba(240,206,130,0.96)', catch: 'rgba(0,0,0,0.42)', river: 'rgba(244,212,138,0.94)', riverCatch: 'rgba(0,0,0,0.38)',
     frame: WOOD([70, 30, 20], [34, 12, 8], { fiberX: 0.6 }), side: WOOD([70, 30, 20], [34, 12, 8], { fiberX: 0.6, rings: 10, sy: 0.12 }),
     table: TABLE('wood', [52, 26, 18], [22, 10, 6], 17), tableRepeat: 20, bg: 0x0c0504, pool: [4, 1, 1], plinth: 0x160806, groove: 0x0e0403,
     ruler: '#e0bc78', rulerCatch: 'rgba(0,0,0,0.5)', bump: 0.8, rough: 0.45, dot: 0x58e07a
-  }
+  },
+  // ---- v2 additions ----
+  jjbamboo: {
+    name: '翠竹', swatch: ['#b9b46a', '#4a5a28'],
+    surface: (w, h) => plankCanvas(w, h, { light: [172, 166, 90], dark: [128, 128, 62], planks: 12, seed: 23, vary: 0.08, seam: 'rgba(60,70,20,0.5)' }),
+    vig: ['rgba(240,250,190,0.05)', 'rgba(50,60,16,0.26)'],
+    ink: 'rgba(40,50,16,0.96)', catch: 'rgba(250,255,220,0.3)', river: 'rgba(44,54,18,0.92)', riverCatch: 'rgba(250,255,220,0.3)',
+    frame: WOOD([120, 110, 60], [70, 64, 30], { fiberX: 0.6 }), side: WOOD([120, 110, 60], [70, 64, 30], { fiberX: 0.6, rings: 10, sy: 0.12 }),
+    ruler: '#3e4a1c', rulerCatch: 'rgba(250,255,220,0.55)', bump: 0.8, rough: 0.6, dot: 0x1f8a3c
+  },
+  jjsandal: {
+    name: '金丝楠', swatch: ['#d29a48', '#6a3e12'],
+    surface: (w, h) => woodCanvas(w, h, { light: [216, 160, 84], dark: [176, 118, 52], rings: 16, turb: 2.4, seed: 31, sx: 0.006, sy: 0.05 }),
+    vig: ['rgba(255,220,150,0.06)', 'rgba(100,56,14,0.26)'],
+    ink: 'rgba(70,36,10,0.97)', catch: 'rgba(255,236,200,0.3)', river: 'rgba(80,42,12,0.92)', riverCatch: 'rgba(255,236,200,0.3)',
+    frame: WOOD([120, 72, 30], [70, 38, 14], { fiberX: 0.6 }), side: WOOD([120, 72, 30], [70, 38, 14], { fiberX: 0.6, rings: 10, sy: 0.12 }),
+    ruler: '#6a3e14', rulerCatch: 'rgba(255,246,222,0.6)', bump: 0.8, rough: 0.45, dot: 0x1f8a3c
+  },
+  jjjade: {
+    name: '碧玉', swatch: ['#6fae8e', '#1e4a3a'],
+    surface: (w, h) => stoneCanvas(w, h, { light: [116, 172, 142], dark: [74, 128, 104], veinC: [190, 226, 204], vein: 0.35, seed: 45, scale: 0.004 }),
+    vig: ['rgba(210,250,230,0.05)', 'rgba(10,40,28,0.3)'],
+    ink: 'rgba(14,40,30,0.96)', catch: 'rgba(230,255,240,0.3)', river: 'rgba(16,44,32,0.92)', riverCatch: 'rgba(230,255,240,0.3)',
+    frame: WOOD([60, 90, 70], [30, 52, 40], { fiberX: 0.6 }), side: WOOD([60, 90, 70], [30, 52, 40], { fiberX: 0.6, rings: 10, sy: 0.12 }),
+    ruler: '#123a2a', rulerCatch: 'rgba(230,255,240,0.55)', bump: 0.4, rough: 0.35, dot: 0x1f8a3c
+  },
+  jjrings: {
+    name: '年轮木', swatch: ['#c89a5c', '#5a3818'],
+    surface: (w, h) => ringsCanvas(w, h, { light: [208, 164, 104], dark: [160, 112, 60], seed: 12, freq: 0.03 }),
+    vig: ['rgba(255,226,170,0.06)', 'rgba(90,52,18,0.26)'],
+    ink: 'rgba(58,30,10,0.97)', catch: 'rgba(255,236,200,0.3)', river: 'rgba(70,38,12,0.92)', riverCatch: 'rgba(255,236,200,0.3)',
+    frame: WOOD([110, 70, 36], [64, 38, 18], { fiberX: 0.6 }), side: WOOD([110, 70, 36], [64, 38, 18], { fiberX: 0.6, rings: 10, sy: 0.12 }),
+    ruler: '#5a3616', rulerCatch: 'rgba(255,246,222,0.6)', bump: 0.8, rough: 0.55, dot: 0x1f8a3c
+  },
+  jjink: {
+    name: '宣纸水墨', swatch: ['#d8c49a', '#6a5a3a'],
+    surface: (w, h) => paperCanvas(w, h, { light: [206, 182, 136], dark: [164, 138, 96], seed: 6 }),
+    vig: ['rgba(255,246,220,0.05)', 'rgba(90,70,40,0.22)'],
+    ink: 'rgba(34,30,26,0.95)', catch: 'rgba(255,250,236,0.3)', river: 'rgba(40,36,30,0.9)', riverCatch: 'rgba(255,250,236,0.3)',
+    frame: WOOD([96, 70, 44], [56, 38, 22], { fiberX: 0.6 }), side: WOOD([96, 70, 44], [56, 38, 22], { fiberX: 0.6, rings: 10, sy: 0.12 }),
+    ruler: '#3a322a', rulerCatch: 'rgba(255,250,236,0.55)', bump: 0.4, rough: 0.9, dot: 0x1f8a3c
+  },
+
 };
-export const THEME_ORDER = ['jjwood', 'jjstone', 'jjnavy', 'jjred'];
+export const THEME_ORDER = ['jjwood', 'jjsandal', 'jjrings', 'jjbamboo', 'jjstone', 'jjjade', 'jjink', 'jjnavy', 'jjred'];
+// ---- v2: backgrounds (the table around the board + the backdrop colour), chosen independently of the board ----
+// Player text above/below the board is cream, so every background stays mid-dark or dark.
+export const BACKGROUNDS = {
+  darkwood: { name: '深木桌', table: () => plankCanvas(512, 512, { light: [92, 52, 28], dark: [60, 32, 16], planks: 8, seed: 9, vary: 0.12, seam: 'rgba(16,6,2,0.75)' }), tableRepeat: 30, bg: 0x1c0f07, pool: [20, 9, 3], plinth: 0x2a160a, groove: 0x241006 },
+  greenfelt: { name: '墨绿绒布', table: TABLE('felt', [74, 108, 50], [40, 66, 28], 41), tableRepeat: 16, bg: 0x0d1508, pool: [6, 12, 4], plinth: 0x1e2414, groove: 0x161a0e },
+  navy: { name: '墨蓝石面', table: TABLE('stone', [40, 46, 62], [16, 20, 30], 29), tableRepeat: 14, bg: 0x070a12, pool: [2, 3, 8], plinth: 0x121624, groove: 0x0a0d18 },
+  redwood: { name: '红木桌', table: TABLE('wood', [52, 26, 18], [22, 10, 6], 17), tableRepeat: 20, bg: 0x0c0504, pool: [4, 1, 1], plinth: 0x160806, groove: 0x0e0403 },
+  teal: { name: '黛青', table: TABLE('felt', [34, 84, 78], [16, 50, 46], 53), tableRepeat: 16, bg: 0x071a18, pool: [3, 10, 9], plinth: 0x0e2824, groove: 0x0a1c1a },
+  purple: { name: '紫檀绒', table: TABLE('felt', [84, 50, 92], [46, 24, 54], 61), tableRepeat: 16, bg: 0x160a1a, pool: [9, 4, 11], plinth: 0x24122a, groove: 0x1a0c1e },
+  slate: { name: '青灰石板', table: TABLE('stone', [92, 98, 104], [56, 62, 68], 71), tableRepeat: 14, bg: 0x1a1e22, pool: [8, 9, 10], plinth: 0x262c30, groove: 0x1c2124 },
+  brick: { name: '青砖', table: () => brickCanvas(512, 512, { light: [78, 86, 84], dark: [50, 58, 56], mortar: [30, 36, 34], bw: 170, bh: 68, seed: 8 }), tableRepeat: 9, bg: 0x141a18, pool: [6, 8, 7], plinth: 0x222a28, groove: 0x181e1c }
+};
+export const BG_ORDER = ['darkwood', 'greenfelt', 'teal', 'navy', 'slate', 'brick', 'purple', 'redwood'];
+export function bgThumb(id, w = 96, h = 64) {
+  const b = BACKGROUNDS[id] || BACKGROUNDS.darkwood;
+  const base = b.table();
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.drawImage(base, 0, 0, base.width / 2, base.height / 2, 0, 0, w, h);
+  const q = b.pool.join(',');
+  const rg = g.createRadialGradient(w / 2, h * 0.55, 4, w / 2, h * 0.55, w * 0.75);
+  rg.addColorStop(0, `rgba(${q},0)`); rg.addColorStop(0.35, `rgba(${q},0.35)`); rg.addColorStop(1, `rgba(${q},0.9)`);
+  g.fillStyle = rg; g.fillRect(0, 0, w, h);
+  // a little board slab sitting on the table
+  g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(w * 0.26 + 2, h * 0.22 + 3, w * 0.48, h * 0.56);
+  g.fillStyle = '#cfa266'; g.fillRect(w * 0.26, h * 0.22, w * 0.48, h * 0.56);
+  g.strokeStyle = 'rgba(62,32,12,0.9)'; g.lineWidth = 1; g.strokeRect(w * 0.31, h * 0.3, w * 0.38, h * 0.4);
+  g.beginPath(); g.moveTo(w * 0.31, h * 0.5); g.lineTo(w * 0.69, h * 0.5); g.stroke();
+  return c;
+}
 // small preview of a theme (a few grid lines on its surface) for the settings row
 export function themeThumb(id, w = 96, h = 64) {
   const t = THEMES[id] || THEMES.jjwood;
@@ -332,19 +433,8 @@ function boardTextures(renderer, size, th) {
   tg.textAlign = 'center'; tg.textBaseline = 'middle'; tg.fillStyle = '#fff';
   const fs = u * 0.68;
   tg.font = `${fs}px ${KAI}`;
-  const rx = th.plaque ? [['楚', 1.1], ['河', 2.05], ['汉', 5.95], ['界', 6.9]] : [['楚', 1.45], ['河', 2.55], ['汉', 5.45], ['界', 6.55]];
+  const rx = [['楚', 1.45], ['河', 2.55], ['汉', 5.45], ['界', 6.55]];
   rx.forEach(([ch, x]) => { tg.save(); tg.translate(ox + x * u, ry); tg.scale(1, 1.1); tg.fillText(ch, 0, u * 0.03); tg.restore(); });
-  if (th.plaque) {
-    // centre cartouche (our own mark: 「竞技」 between two little diamonds)
-    const pw = 2.1 * u, ph = 0.62 * u, px = ox + 4 * u - pw / 2, py = ry - ph / 2, rr = ph / 2;
-    const path = (ctx, x, y, w, h, r) => { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2); ctx.lineTo(x + r, y + h); ctx.arc(x + r, y + r, r, Math.PI / 2, Math.PI * 1.5); ctx.closePath(); };
-    g.save(); path(g, px, py, pw, ph, rr); g.fillStyle = 'rgba(0,0,0,0.13)'; g.fill(); g.restore();
-    tg.save(); tg.strokeStyle = '#fff'; tg.lineWidth = Math.max(2, u * 0.035); path(tg, px, py, pw, ph, rr); tg.stroke();
-    tg.lineWidth = Math.max(1, u * 0.015); path(tg, px + u * 0.07, py + u * 0.07, pw - u * 0.14, ph - u * 0.14, rr - u * 0.07); tg.stroke();
-    tg.font = `${u * 0.36}px ${KAI}`; tg.fillText('竞　技', ox + 4 * u, ry + u * 0.02);
-    [-1, 1].forEach(sg => { const cx = ox + 4 * u + sg * u * 0.72, d = u * 0.07; tg.beginPath(); tg.moveTo(cx, ry - d); tg.lineTo(cx + d, ry); tg.lineTo(cx, ry + d); tg.lineTo(cx - d, ry); tg.closePath(); tg.fill(); });
-    tg.restore();
-  }
   g.drawImage(tinted(t, th.riverCatch), Math.max(1, u * 0.006), Math.max(1, u * 0.007));
   if (th.inkBlur) { g.save(); g.shadowColor = 'rgba(24,20,18,0.45)'; g.shadowBlur = Math.max(2, u * 0.04); g.drawImage(tinted(t, th.river), 0, 0); g.restore(); }
   g.drawImage(tinted(t, th.river), 0, 0);
@@ -451,8 +541,10 @@ export class Board3D {
     const scene = new THREE.Scene();
     const th0 = THEMES[opts.theme] || THEMES.jjwood;
     this.themeId = THEMES[opts.theme] ? opts.theme : 'jjwood';
-    scene.background = new THREE.Color(th0.bg);
-    scene.fog = new THREE.Fog(th0.bg, 20, 38);
+    this.bgId = BACKGROUNDS[opts.bg] ? opts.bg : 'darkwood';
+    const bg0 = BACKGROUNDS[this.bgId];
+    scene.background = new THREE.Color(bg0.bg);
+    scene.fog = new THREE.Fog(bg0.bg, 20, 38);
     this.scene = scene;
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -479,7 +571,7 @@ export class Board3D {
     scene.add(fill);
 
     // table + a soft pool of light around the board (edges fall off into shadow)
-    const tableMat = new THREE.MeshStandardMaterial({ map: tableTexture(renderer, th0), roughness: 0.55, metalness: 0 });
+    const tableMat = new THREE.MeshStandardMaterial({ map: tableTexture(renderer, bg0), roughness: 0.55, metalness: 0 });
     this.tableMat = tableMat;
     const table = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), tableMat);
     table.rotation.x = -Math.PI / 2; table.position.y = -0.12; table.receiveShadow = true;
@@ -489,7 +581,7 @@ export class Board3D {
       g.clearRect(0, 0, 256, 256);
       rg.addColorStop(0, `rgba(${q},0)`); rg.addColorStop(0.075, `rgba(${q},0)`); rg.addColorStop(0.16, `rgba(${q},0.55)`); rg.addColorStop(0.3, `rgba(${q},0.85)`); rg.addColorStop(1, `rgba(${q},0.92)`);
       g.fillStyle = rg; g.fillRect(0, 0, 256, 256); };
-    drawPool(th0.pool);
+    drawPool(bg0.pool);
     const poolTex = new THREE.CanvasTexture(pc); poolTex.colorSpace = THREE.SRGBColorSpace;
     this._drawPool = drawPool; this.poolTex = poolTex;
     const pool = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2),
@@ -505,7 +597,7 @@ export class Board3D {
     slab.position.y = 0.06 + (BT - 0.06) / 2;
     slab.castShadow = true; slab.receiveShadow = true;
     scene.add(slab);
-    const plinth = new THREE.Mesh(new RoundedBoxGeometry(BW - 0.3, 0.2, BD - 0.3, 3, 0.05), new THREE.MeshStandardMaterial({ color: th0.plinth, roughness: 0.6 }));
+    const plinth = new THREE.Mesh(new RoundedBoxGeometry(BW - 0.3, 0.2, BD - 0.3, 3, 0.05), new THREE.MeshStandardMaterial({ color: bg0.plinth, roughness: 0.6 }));
     this.plinthMat = plinth.material;
     plinth.position.y = -0.12 + 0.1; plinth.castShadow = true;
     scene.add(plinth);
@@ -519,7 +611,7 @@ export class Board3D {
     const frameTex = texFrom(th0.frame(1024, 64, 9), renderer);
     frameTex.wrapS = frameTex.wrapT = THREE.RepeatWrapping;
     const frameMat = new THREE.MeshPhysicalMaterial({ map: frameTex, roughness: 0.45, metalness: 0, clearcoat: 0.4, clearcoatRoughness: 0.3 });
-    const grooveMat = new THREE.MeshStandardMaterial({ color: th0.groove, roughness: 0.8 });
+    const grooveMat = new THREE.MeshStandardMaterial({ color: bg0.groove, roughness: 0.8 });
     this.frameMat = frameMat; this.grooveMat = grooveMat;
     const FW = 0.2, FH = 0.05;
     const bars = [[0, -(BD / 2 - FW / 2), BW, FW], [0, BD / 2 - FW / 2, BW, FW], [-(BW / 2 - FW / 2), 0, FW, BD - 2 * FW], [BW / 2 - FW / 2, 0, FW, BD - 2 * FW]];
@@ -904,16 +996,12 @@ export class Board3D {
   setTheme(id) {
     const th = THEMES[id]; if (!th || id === this.themeId) return;
     this.themeId = id;
-    const R = this.renderer, old = [this.topMat.map, this.topMat.bumpMap, this.slabMat.map, this.frameMat.map, this.tableMat.map];
+    const R = this.renderer, old = [this.topMat.map, this.topMat.bumpMap, this.slabMat.map, this.frameMat.map];
     const bt = boardTextures(R, this._texSize, th);
     this.topMat.map = bt.map; this.topMat.bumpMap = bt.bump; this.topMat.bumpScale = th.bump; this.topMat.roughness = th.rough;
     this.slabMat.map = texFrom(th.side(512, 128, 3), R);
     const ft = texFrom(th.frame(1024, 64, 9), R); ft.wrapS = ft.wrapT = THREE.RepeatWrapping; this.frameMat.map = ft;
-    this.tableMat.map = tableTexture(R, th);
-    [this.topMat, this.slabMat, this.frameMat, this.tableMat].forEach(m => { m.needsUpdate = true; });
-    this.plinthMat.color.setHex(th.plinth); this.grooveMat.color.setHex(th.groove);
-    this.scene.background.setHex(th.bg); this.scene.fog.color.setHex(th.bg);
-    this._drawPool(th.pool); this.poolTex.needsUpdate = true;
+    [this.topMat, this.slabMat, this.frameMat].forEach(m => { m.needsUpdate = true; });
     this.dotMat.color.setHex(th.dot);
     old.forEach(t => { try { t && t.dispose(); } catch (e) {} });
     // file numbers
@@ -923,6 +1011,18 @@ export class Board3D {
     this.dirty = true;
   }
   setRuler(on) { this.rulerGroup.visible = !!on; this.dirty = true; }
+  // v2: change only the table / backdrop (independent of the board theme)
+  setBackground(id) {
+    const b = BACKGROUNDS[id]; if (!b || id === this.bgId) return;
+    this.bgId = id;
+    const oldT = this.tableMat.map;
+    this.tableMat.map = tableTexture(this.renderer, b); this.tableMat.needsUpdate = true;
+    this.plinthMat.color.setHex(b.plinth); this.grooveMat.color.setHex(b.groove);
+    this.scene.background.setHex(b.bg); this.scene.fog.color.setHex(b.bg);
+    this._drawPool(b.pool); this.poolTex.needsUpdate = true;
+    try { oldT && oldT.dispose(); } catch (e) {}
+    this.dirty = true;
+  }
 
   _knock(victim, at, fromPos) {
     const dir = new THREE.Vector3().subVectors(at, fromPos); dir.y = 0;
