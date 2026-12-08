@@ -1,4 +1,4 @@
-var C='象棋-v16';
+var C='象棋-v17';
 var FILES=['./','index.html','engine.js','app.js','board3d.js','ai.js','sfx.js','sfx/select.mp3','sfx/move.mp3','sfx/capture.mp3','sfx/check.mp3','sfx/mate.mp3','sfx/win.mp3','sfx/lose.mp3','sfx/hint.mp3','sfx/start.mp3','jsworker.js','app2d.js',
 'vendor/three.module.min.js','vendor/RoundedBoxGeometry.js','vendor/RoomEnvironment.js','fonts/piece.woff',
 'engine/worker.js','engine/pikafish.js','engine/pikafish.wasm','engine/pikafish-nosimd.js','engine/pikafish-nosimd.wasm',
@@ -11,7 +11,7 @@ return fetch(new Request(f,{cache:'reload'})).then(function(r){
 if(r.status===200)return c.put(f,r);
 return fetch(new Request(f+(f.indexOf('?')<0?'?':'&')+'sw='+Date.now(),{cache:'reload'})).then(function(r2){if(r2.status===200)return c.put(f,r2);throw new Error(f+' '+r2.status);});});}
 self.addEventListener('install',function(e){e.waitUntil(caches.open(C).then(function(c){return Promise.all(FILES.map(function(f){return addOne(c,f).catch(function(err){if(/\.mp3$/.test(f))return;throw err;});}));}).then(function(){return self.skipWaiting();}));});
-self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return k!==C&&k.indexOf('xiangqi-nnue-')!==0;}).map(function(k){return caches.delete(k);}));}).then(function(){return self.clients.claim();}));});
+self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return k!==C&&k.indexOf('象棋-v')===0;})   /* only our own old versions: origin shared with /xiangqi-jj/ (象棋JJ-*) and the shared engine cache (xiangqi-nnue-…) */.map(function(k){return caches.delete(k);}));}).then(function(){return self.clients.claim();}));});
 self.addEventListener('fetch',function(e){if(e.request.method!=='GET')return;
 var u=new URL(e.request.url);
 if(u.origin!==location.origin||/\.nnue$/.test(u.pathname))return;
