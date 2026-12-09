@@ -1,4 +1,4 @@
-var C='tetris3d-v1';
+var C='tetris3d-v2';
 var FILES=['./','index.html','main.js','engine.js','sfx.js','vendor/three.module.min.js','vendor/RoundedBoxGeometry.js','vendor/RoomEnvironment.js','manifest.webmanifest','apple-touch-icon.png','icon-192.png','icon-512.png','icon-512-maskable.png','favicon.ico','favicon-32.png'];
 function addOne(c,f){return fetch(new Request(f,{cache:'reload'})).then(function(r){if(r.status===200)return c.put(f,r);throw new Error(f+' '+r.status);});}
 self.addEventListener('install',function(e){e.waitUntil(caches.open(C).then(function(c){return Promise.all(FILES.map(function(f){return addOne(c,f);}));}).then(function(){return self.skipWaiting();}));});

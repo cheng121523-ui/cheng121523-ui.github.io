@@ -21,7 +21,7 @@ let S = Object.assign({}, defaults); try { Object.assign(S, JSON.parse(localStor
 let best = { marathon: 0, sprint: 0, ultra: 0 }; try { Object.assign(best, JSON.parse(localStorage.getItem(BKEY) || '{}')); } catch (e) {}
 const saveS = () => { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) {} };
 const saveB = () => { try { localStorage.setItem(BKEY, JSON.stringify(best)); } catch (e) {} };
-if (Q.get('view')) S.view = Q.get('view'); if (Q.has('buttons')) S.buttons = true;
+if (Q.has('buttons')) S.buttons = true;
 sfx.sfxOn = S.sound; sfx.musicOn = S.music;
 
 // ------------------------------------------------------------------ renderer
@@ -39,8 +39,8 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
 const scene = new THREE.Scene(); scene.environment = envTex; scene.environmentIntensity = 0.5;
-scene.fog = new THREE.Fog(0x070b18, 80, 190);
-const camera = new THREE.PerspectiveCamera(36, 1, 1, 300);
+scene.fog = new THREE.Fog(0x070b18, 130, 250);
+const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 1, 400); // orthographic: no perspective convergence, the well is always a true rectangle
 const pscene = new THREE.Scene(); pscene.environment = envTex; pscene.environmentIntensity = 0.9;
 const pcam = new THREE.PerspectiveCamera(28, 1, 0.5, 100);
 
@@ -205,29 +205,31 @@ function relayout() {
 window.addEventListener('resize', () => { relayout(); setTimeout(relayout, 250); }); window.addEventListener('orientationchange', () => setTimeout(relayout, 300));
 if (window.visualViewport) window.visualViewport.addEventListener('resize', relayout);
 
-// camera rig
-const rig = { pitch: 0.34, yaw: 0, fov: 36, offX: 0, offY: 0, dist: 60, k: 1 };
-const view = () => (S.view === '3d' ? { pitch: 0.36, fov: 34, sway: 0.05 } : { pitch: 0.0, fov: 20, sway: 0 });
+// camera rig — orthographic, straight-on. The well is a regular rectangle at every size; no tilt, no sway.
+// Outer extent of the well frame (rails x∈[-0.8,9.8], top of rails y=21.3, bottom of the floor y=-1.2).
+const FRAME = { x0: -0.8, x1: 9.8, y0: -1.2, y1: 21.3 };
+const RIG = { dist: 80 };
 function updateCamera(dt, t) {
-  let tg;
-  if (state === 'title') tg = { pitch: 0.18, fov: 40, sway: 0.1, dist: 58, ox: 0, oy: 0 };
+  const fw = FRAME.x1 - FRAME.x0, fh = FRAME.y1 - FRAME.y0, fcx = (FRAME.x0 + FRAME.x1) / 2, fcy = (FRAME.y0 + FRAME.y1) / 2;
+  let ppu, cx, cy;
+  if (state === 'title') { ppu = Math.min(VW / 12.4, VH / 22.4); cx = VW / 2; cy = VH / 2; }
   else {
-    const v = view(), r = rects.well; const tilt = Math.cos(v.pitch);
-    const s = Math.min(r.w / 12.4, r.h / (21.8 * (1.2 - 0.12 * tilt)));
-    const dist = VH / (2 * s * Math.tan(v.fov * Math.PI / 360)); tg = { pitch: v.pitch, fov: v.fov, sway: v.sway, dist, ox: VW / 2 - (r.x + r.w / 2), oy: VH / 2 - (r.y + r.h / 2) };
+    const r = rects.well; const pad = 1.5;
+    ppu = Math.min((r.w - 2 * pad) / fw, (r.h - 2 * pad) / fh);
+    cx = r.x + r.w / 2; cy = r.y + r.h / 2;
   }
-  const k = 1 - Math.exp(-dt * (rig.first ? 100 : 5)); rig.first = false;
-  rig.pitch += (tg.pitch - rig.pitch) * k; rig.fov += (tg.fov - rig.fov) * k; rig.dist += (tg.dist - rig.dist) * k; rig.offX += (tg.ox - rig.offX) * k; rig.offY += (tg.oy - rig.offY) * k;
-  rig.sway = (rig.sway || 0) + ((tg.sway || 0) - (rig.sway || 0)) * k;
-  const yaw = Math.sin(t * 0.33) * rig.sway, pit = rig.pitch + Math.sin(t * 0.21 + 1) * rig.sway * 0.35;
-  const c = new THREE.Vector3(4.5, 9.5, 0);
-  camera.position.set(c.x + rig.dist * Math.sin(yaw) * Math.cos(pit), c.y + rig.dist * Math.sin(pit), c.z + rig.dist * Math.cos(yaw) * Math.cos(pit));
-  camera.up.set(0, 1, 0); camera.lookAt(c);
-  camera.fov = rig.fov; camera.aspect = VW / VH; camera.near = Math.max(rig.dist - 40, 1); camera.far = rig.dist + 140;
-  camera.setViewOffset(VW, VH, rig.offX, rig.offY, VW, VH); camera.updateProjectionMatrix();
-  sparkMat.uniforms.uScale.value = VH * renderer.getPixelRatio() / (2 * Math.tan(rig.fov * Math.PI / 360)) * 0.7;
+  const halfW = VW / (2 * ppu), halfH = VH / (2 * ppu);
+  // world point (fcx,fcy) must land on screen (cx,cy)
+  const vx = (cx / VW) * 2 - 1, vy = 1 - (cy / VH) * 2;
+  camera.left = -vx * halfW - halfW; camera.right = -vx * halfW + halfW;
+  camera.top = -vy * halfH + halfH; camera.bottom = -vy * halfH - halfH;
+  camera.near = 1; camera.far = RIG.dist + 200;
+  camera.position.set(fcx, fcy, RIG.dist); camera.up.set(0, 1, 0); camera.lookAt(fcx, fcy, 0);
+  camera.updateProjectionMatrix();
+  rigInfo.ppu = ppu;
+  sparkMat.uniforms.uScale.value = ppu * renderer.getPixelRatio() * 0.7;
 }
-
+const rigInfo = { ppu: 30 };
 // ------------------------------------------------------------------ game state
 let state = 'title'; // title | count | play | pause | over
 let game = null, mode = 'marathon', shownSeed = null;
@@ -356,7 +358,7 @@ function startGame(m) {
   const seed = Q.get('seed') != null ? +Q.get('seed') : undefined;
   game = new Game({ mode, seed, level: +(Q.get('level') || 1) }); window.__t3.game = game; game.drain();
   document.body.classList.remove('title', 'pause', 'over', 'help'); state = 'count'; sfx.stopMusic(); sfx.setLevel(game.level);
-  setHue(hueFor(game.level)); relayout(); updateStats(true); wellGroup.visible = true; activeGroup.visible = false; ghostGroup.visible = false; rig.first = false;
+  setHue(hueFor(game.level)); relayout(); updateStats(true); wellGroup.visible = true; activeGroup.visible = false; ghostGroup.visible = false;
   let n = 3; const cn = $('count'); cn.style.display = 'grid';
   const tick = () => { if (state !== 'count' || game !== window.__t3.game) { cn.style.display = 'none'; return; }
     if (n > 0) { cn.innerHTML = '<i>' + n + '</i>'; sfx.play('count', 0); n--; setTimeout(tick, Q.has('fast') ? 60 : 640); }
@@ -369,7 +371,7 @@ function beginPlay() {
 }
 function pauseGame() { if (state !== 'play') return; state = 'pause'; body('pause', true); sfx.play('pause'); sfx.setDuck(0.25); game.softDrop = false; keys.clear(); $('pauseNote').textContent = ({ marathon: '经典模式', sprint: '40行竞速', ultra: '2分钟冲分' })[mode]; renderChips(); }
 function resumeGame() { if (state !== 'pause') return; body('pause', false); state = 'play'; sfx.play('resume'); sfx.setDuck(1); lastT = performance.now(); }
-function goHome() { sfx.stopMusic(); state = 'title'; body('pause', false); body('over', false); body('title', true); game = null; window.__t3.game = null; clearField(); wellGroup.visible = false; $('count').style.display = 'none'; setHue(215); refreshTitle(); relayout(); rig.first = false; }
+function goHome() { sfx.stopMusic(); state = 'title'; body('pause', false); body('over', false); body('title', true); game = null; window.__t3.game = null; clearField(); wellGroup.visible = false; $('count').style.display = 'none'; setHue(215); refreshTitle(); relayout(); }
 function showOver() {
   if (state !== 'over') return; const g = game; let badge = '', big, sub = '', title;
   if (mode === 'sprint') {
@@ -390,21 +392,20 @@ $('pResume').onclick = resumeGame;
 $('pRestart').onclick = () => { sfx.play('tap'); body('pause', false); startGame(mode); };
 $('pHome').onclick = () => { sfx.play('tap'); goHome(); };
 $('btnPause').onclick = () => (state === 'play' ? pauseGame() : state === 'pause' ? resumeGame() : 0);
-$('btnView').onclick = () => { S.view = S.view === '3d' ? 'front' : '3d'; saveS(); sfx.play('tap'); renderChips(); };
 let pendingMode = null;
 document.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () => { sfx.unlock(); sfx.play('tap'); if (!S.helped) { pendingMode = b.dataset.mode; body('help', true); return; } startGame(b.dataset.mode); }));
 $('linkHelp').onclick = () => { sfx.unlock(); pendingMode = null; body('help', true); };
 $('hClose').onclick = () => { sfx.unlock(); sfx.play('tap'); body('help', false); if (!S.helped) { S.helped = true; saveS(); } if (pendingMode) { const m = pendingMode; pendingMode = null; startGame(m); } };
 
 function renderChips() {
-  const items = [['sound', '音效', S.sound ? '开' : '关', S.sound], ['music', '音乐', S.music ? '开' : '关', S.music], ['view', '视角', S.view === '3d' ? '立体' : '正面', true], ['buttons', '屏幕按键', S.buttons ? '开' : '关', S.buttons], ['ghost', '落点提示', S.ghost ? '开' : '关', S.ghost]];
+  const items = [['sound', '音效', S.sound ? '开' : '关', S.sound], ['music', '音乐', S.music ? '开' : '关', S.music], ['buttons', '屏幕按键', S.buttons ? '开' : '关', S.buttons], ['ghost', '落点提示', S.ghost ? '开' : '关', S.ghost]];
   const html = items.map(([k, n, v, on]) => `<button class="chip ${on ? '' : 'off'}" data-k="${k}">${n}<b>${v}</b></button>`).join('');
   for (const id of ['chipsT', 'chipsP']) { const c = $(id); c.innerHTML = html; c.querySelectorAll('.chip').forEach(b => b.onclick = () => toggle(b.dataset.k)); }
-  body('btns', S.buttons); document.documentElement.dataset.view = S.view;
+  body('btns', S.buttons);
 }
 function toggle(k) {
   sfx.unlock();
-  if (k === 'view') S.view = S.view === '3d' ? 'front' : '3d'; else S[k] = !S[k];
+  S[k] = !S[k];
   if (k === 'sound') { sfx.sfxOn = S.sound; } if (k === 'music') sfx.setMusicOn(S.music); if (k === 'ghost' && game && state !== 'title') ghostGroup.visible = S.ghost && activeGroup.visible;
   saveS(); renderChips(); sfx.play('tap'); if (k === 'buttons') setTimeout(relayout, 30);
 }
@@ -538,7 +539,7 @@ function animate(dt) {
   flashPulse.v = Math.max(0, flashPulse.v - dt * 2.2); const fp = flashPulse.v; railMat.emissive.setHSL(hueNow / 360, 0.9, 0.5); railMat.emissiveIntensity = fp * 0.9; stripMat.color.setHSL(hueNow / 360, 0.85, 0.58 + fp * 0.25).multiplyScalar(1.3 + fp);
   // shake spring
   shakeP.vx += (-shakeP.x * 220 - shakeP.vx * 13) * dt; shakeP.vy += (-shakeP.y * 220 - shakeP.vy * 13) * dt; shakeP.x += shakeP.vx * dt; shakeP.y += shakeP.vy * dt;
-  const sc = S.view === '3d' ? 1 : 0.7; shakeGroup.position.set(shakeP.x * 0.12 * sc, shakeP.y * 0.12 * sc, 0);
+  shakeGroup.position.set(shakeP.x * 0.12, shakeP.y * 0.12, 0);
   // background pieces
   const dtb = state === 'pause' ? 0 : dt; const target = state === 'title' ? 0.85 : 0.1; bgBright += (target - bgBright) * lerpK(2, dt);
   for (const g of bgPieces) { g.position.y -= g.userData.v * dtb * (state === 'title' ? 1.2 : 1); g.rotation.x += g.userData.w[0] * dtb; g.rotation.y += g.userData.w[1] * dtb; g.rotation.z += g.userData.w[2] * dtb * 0.6; if (g.position.y < -26) g.userData.reset(false); }
@@ -569,6 +570,6 @@ function renderAll(dt) {
 window.__t3 = { get game() { return game; }, set game(v) { game = v; }, sfx, S, rects: () => rects, grid: () => grid, perf, renderer, scene, camera, handleEvents, startGame, pauseGame, resumeGame, goHome, act, get state() { return state; }, setState: s => { state = s; }, syncField, onClear, shakeP, clock, pop, flash, relayout, get mode() { return mode; }, best, setPR(v) { pr = v; renderer.setPixelRatio(v); relayout(); } };
 
 // ------------------------------------------------------------------ boot
-setHue(215); renderChips(); refreshTitle(); wellGroup.visible = false; relayout(); rig.first = true; setTimeout(relayout, 300); document.fonts && document.fonts.ready.then(relayout);
+setHue(215); renderChips(); refreshTitle(); wellGroup.visible = false; relayout();  setTimeout(relayout, 300); document.fonts && document.fonts.ready.then(relayout);
 requestAnimationFrame(frame);
 if (Q.has('auto')) setTimeout(() => startGame(Q.get('auto')), 100);
